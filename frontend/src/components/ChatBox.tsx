@@ -66,6 +66,7 @@ export default function ChatBox({ projectId, title = 'School support', compact =
   const [menuId, setMenuId] = useState<string | null>(null);
   const [showEmojis, setShowEmojis] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   const seenRef = useRef<Set<string>>(new Set());
   const fileRef = useRef<HTMLInputElement>(null);
@@ -206,11 +207,11 @@ export default function ChatBox({ projectId, title = 'School support', compact =
   };
 
   const deleteMessage = async (id: string) => {
-    if (!window.confirm('Delete this message for you?')) return;
     setBusy(true);
     try {
       await schoolsApi.deleteMessage(id);
       setMenuId(null);
+      setConfirmDeleteId(null);
       await refresh();
     } catch (deleteError) {
       setError(messageOf(deleteError));
@@ -342,6 +343,18 @@ export default function ChatBox({ projectId, title = 'School support', compact =
               </div>
             </div>
           )}
+          {confirmDeleteId && (
+            <div className="chat-confirm">
+              <div className="chat-confirm-card">
+                <strong>Delete message?</strong>
+                <p>This removes this message from your chat.</p>
+                <div className="chat-confirm-actions">
+                  <button type="button" onClick={() => setConfirmDeleteId(null)} disabled={busy}>Cancel</button>
+                  <button type="button" className="danger" onClick={() => void deleteMessage(confirmDeleteId)} disabled={busy}>Delete</button>
+                </div>
+              </div>
+            </div>
+          )}
 
           <div className="chat-messages">
             {messages.map((item) => (
@@ -374,7 +387,7 @@ export default function ChatBox({ projectId, title = 'School support', compact =
                 {menuId === item.id && !item.local && (
                   <div className="chat-msg-menu" onClick={(e) => e.stopPropagation()}>
                     <button type="button" onClick={() => startReply(item)}><CornerUpLeft size={14} /> Reply</button>
-                    <button type="button" className="danger" onClick={() => void deleteMessage(item.id)}><Trash2 size={14} /> Delete</button>
+                    <button type="button" className="danger" onClick={() => { setMenuId(null); setConfirmDeleteId(item.id); }}><Trash2 size={14} /> Delete</button>
                   </div>
                 )}
               </div>

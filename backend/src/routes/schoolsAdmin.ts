@@ -202,11 +202,13 @@ router.post('/messages', async (req: AuthRequest, res: Response) => {
   };
   await insert('sc_messages', doc);
   const client = await findOne<ClientDoc>('sc_clients', { id: project.clientId });
+  let telegramDelivered = false;
   if (client?.telegramChatId && client.telegramEnabled) {
-    try { await sendTelegramText(client.telegramChatId, `New message from Gtech admin: ${message}`); } catch {}
+    try { telegramDelivered = await sendTelegramText(client.telegramChatId, `New message from Gtech admin: ${message}`); }
+    catch (err) { console.error('Admin message Telegram send failed', err); }
   }
   await notify({ clientId: project.clientId, projectId: project.id, audience: 'client', title: 'New admin message', message: message.slice(0, 160), type: 'message' });
-  res.status(201).json({ message: doc });
+  res.status(201).json({ message: doc, telegramDelivered });
 });
 
 router.patch('/messages/:id/read', async (req: AuthRequest, res: Response) => {
