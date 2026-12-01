@@ -327,7 +327,9 @@ export const schoolsApi = {
   submitClassInvite: (token: string, payload: any) =>
     request<any>(`/invite/class/${encodeURIComponent(token)}/submit`, { method: 'POST', body: JSON.stringify(payload) }),
   getMessages: () => client<{ messages: any[] }>('/messages'),
-  sendMessage: (message: string) => client('/messages', { method: 'POST', body: JSON.stringify({ message }) }),
+  sendMessage: (message: string, replyToId?: string) => client('/messages', { method: 'POST', body: JSON.stringify({ message, replyToId }) }),
+  deleteMessage: (id: string) => client(`/messages/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  clearMessages: () => client('/messages', { method: 'DELETE' }),
   uploadDocument: (payload: { title?: string; fileName: string; mimeType: string; data: string; category?: string }) =>
     client('/documents/upload', { method: 'POST', body: JSON.stringify({ title: payload.title || payload.fileName, ...payload }) }),
   updateSettings: (payload: any) => admin('/settings', { method: 'PATCH', body: JSON.stringify(payload) }),

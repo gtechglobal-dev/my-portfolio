@@ -1,6 +1,6 @@
 import { Router, Request, Response } from 'express';
 import {
-  findAll, findOne, insert, update, getSettings, logActivity, notify, progressFor, removeMany,
+  findAll, findOne, insert, update, getSettings, logActivity, notify, progressFor, remove, removeMany,
 } from '../schools/store.js';
 import {
   makeId, makeSecureToken, hashToken, type ClientDoc, type ProjectDoc, type MilestoneDoc,
@@ -223,10 +223,18 @@ router.post('/messages', async (req: AuthRequest, res: Response) => {
   if (!ctx?.project) return res.status(404).json({ error: 'No active project' });
   const message = String(req.body.message || '').trim();
   if (!message) return res.status(400).json({ error: 'Message is required.' });
+  let replyTo: MessageDoc['replyTo'];
+  const replyToId = String(req.body.replyToId || '').trim();
+  if (replyToId) {
+    const parent = await findOne<MessageDoc>('sc_messages', { id: replyToId, projectId: ctx.project.id });
+    if (parent && !parent.hiddenForClient) {
+      replyTo = { id: parent.id, senderName: parent.senderName || 'Message', message: String(parent.message || parent.fileName || 'Attachment').slice(0, 140) };
+    }
+  }
   const doc: MessageDoc = {
     id: makeId(), projectId: ctx.project.id, senderId: ctx.client.id,
     senderName: ctx.client.contactName, senderRole: 'client',
-    message, read: false, createdAt: new Date().toISOString(),
+    message, read: false, replyTo, createdAt: new Date().toISOString(),
   };
   await insert('sc_messages', doc);
   await notify({ audience: 'admin', title: 'New client message', message: `${ctx.project.schoolName} · ${message.slice(0, 120)}`, type: 'message' });
@@ -236,7 +244,25 @@ router.post('/messages', async (req: AuthRequest, res: Response) => {
 router.get('/messages', async (req: AuthRequest, res: Response) => {
   const ctx = await context(req);
   if (!ctx?.project) return res.json({ messages: [] });
-  res.json({ messages: await findAll<MessageDoc>('sc_messages', { projectId: ctx.project.id }) });
+  const messages = await findAll<MessageDoc>('sc_messages', { projectId: ctx.project.id }, { createdAt: 1 });
+  res.json({ messages: messages.filter((m) => !m.hiddenForClient) });
+});
+
+router.delete('/messages/:id', async (req: AuthRequest, res: Response) => {
+  const ctx = await context(req);
+  if (!ctx?.project) return res.status(404).json({ error: 'No active project' });
+  const message = await findOne<MessageDoc>('sc_messages', { id: req.params.id, projectId: ctx.project.id });
+  if (!message || message.hiddenForClient) return res.status(404).json({ error: 'Message not found' });
+  await update<MessageDoc>('sc_messages', 'id', message.id, { hiddenForClient: true } as any);
+  res.json({ success: true });
+});
+
+router.delete('/messages', async (req: AuthRequest, res: Response) => {
+  const ctx = await context(req);
+  if (!ctx?.project) return res.status(404).json({ error: 'No active project' });
+  const messages = await findAll<MessageDoc>('sc_messages', { projectId: ctx.project.id });
+  await Promise.all(messages.filter((m) => !m.hiddenForClient).map((m) => update<MessageDoc>('sc_messages', 'id', m.id, { hiddenForClient: true } as any)));
+  res.json({ success: true });
 });
 
 router.get('/documents', async (req: AuthRequest, res: Response) => {
@@ -588,7 +614,7 @@ router.get('/messages/:id/voice', async (req: AuthRequest, res: Response) => {
   const ctx = await context(req);
   if (!ctx?.project) return res.status(404).json({ error: 'No active project' });
   const message = await findOne<MessageDoc>('sc_messages', { id: req.params.id, projectId: ctx.project.id });
-  if (!message?.voiceFileId) return res.status(404).json({ error: 'Voice note not found' });
+  if (!message?.voiceFileId || message.hiddenForClient) return res.status(404).json({ error: 'Voice note not found' });
   const file = await findOne<FileDoc>('sc_files', { id: message.voiceFileId, documentId: message.documentId });
   if (!file) return res.status(404).json({ error: 'Voice note not found' });
   res.setHeader('Content-Type', file.mimeType || message.mimeType || 'application/octet-stream');

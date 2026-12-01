@@ -330,6 +330,8 @@ export interface MessageDoc {
   fileName?: string;
   mimeType?: string;
   documentId?: string;
+  replyTo?: { id: string; senderName: string; message: string };
+  hiddenForClient?: boolean;
   createdAt: string;
 }
 
