@@ -542,14 +542,59 @@ router.post('/school/launch-token', authenticateSchool, async (req: SchoolAuthRe
 });
 
 router.get('/school/order/:ref', authenticateSchool, async (req: SchoolAuthRequest, res: Response) => {
-  const order = await getOrder(req.params.ref);
+  let order = await getOrder(req.params.ref);
   if (!order || order.schoolId !== req.school!.id) return res.status(404).json({ error: 'Order not found' });
-  const records = await getFulfilments(order.id);
-  const codes = records.flatMap((r) =>
+
+  // Self-heal: confirm payment if gateway paid but webhook was missed.
+  if (order.payment.status !== 'success' && order.payment?.reference) {
+    try {
+      const confirmed = await confirmPayment(order.payment.reference);
+      if (confirmed?.id === order.id) order = confirmed;
+      else {
+        const refreshed = await getOrder(req.params.ref);
+        if (refreshed) order = refreshed;
+      }
+    } catch {
+      // keep current order state
+    }
+  }
+
+  let records = await getFulfilments(order.id);
+  let codes = records.flatMap((r) =>
     ((r.payload?.pins as { code?: string }[] | undefined) || [])
       .map((p) => p.code || '')
       .filter(Boolean),
   );
+
+  // Self-heal: paid school order missing delivered PIN codes (webhook/fulfilment gap).
+  if (order.payment.status === 'success' && codes.length < (order.quantity || 0)) {
+    try {
+      const products = await Promise.all(order.items.map((i) => getProduct(i.productId)));
+      const valid = products.filter(Boolean) as any[];
+      const generated = await generateAndFulfil(order, valid);
+      codes = generated.codes;
+      records = generated.fulfilment;
+      if (order.delivery) {
+        try {
+          const { deliverSchoolStock } = await import('../marketplace/payment.js');
+          await deliverSchoolStock(order, codes);
+          order.delivery.status = 'delivered';
+          order.delivery.deliveredAt = new Date().toISOString();
+          order.delivery.error = undefined;
+        } catch (err: any) {
+          order.delivery.status = 'failed';
+          order.delivery.error = err?.message || 'Delivery failed';
+        }
+      }
+      order.fulfilment = { ...(order.fulfilment || { status: 'pending' }), status: 'delivered', deliveredAt: new Date().toISOString(), itemCount: codes.length };
+      order.status = 'delivered';
+      order.updatedAt = new Date().toISOString();
+      await putOrder(order);
+    } catch {
+      // Return whatever exists; caller can retry.
+    }
+  }
+
   res.json({
     order: {
         reference: order.reference,
