@@ -1,6 +1,6 @@
-import { Router, Request, Response, NextFunction } from 'express';
+import { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
-import { isDbConnected } from '../db.js';
+import { getDb, isDbConnected } from '../db.js';
 
 const JWT_SECRET = process.env.JWT_SECRET || 'gtech-global-secret-key-change-in-production';
 
@@ -27,19 +27,45 @@ export function requireDb(_req: Request, res: Response, next: NextFunction) {
 
 export function authenticateSchool(req: SchoolAuthRequest, res: Response, next: NextFunction) {
   const header = req.headers['x-school-api-key'];
-  const key = typeof header === 'string' ? header : '';
+  const key = typeof header === 'string' ? header.trim() : '';
   if (!key) return res.status(401).json({ error: 'School API key required' });
-  import('./store.js').then(async ({ getSchoolByApiKeyHash }) => {
+  import('./store.js').then(async ({ getSchoolByApiKeyHash, putSchoolIntegration }) => {
     const { hashApiKey } = await import('./types.js');
-    const school = await getSchoolByApiKeyHash(hashApiKey(key));
-    if (!school) return res.status(401).json({ error: 'Invalid or revoked school credentials' });
+    const expectedHash = hashApiKey(key);
+    let school = await getSchoolByApiKeyHash(expectedHash);
+
+    // Self-heal legacy/mismatched records: key matches stored plain key but hash was missing/mismatched.
+    if (!school) {
+      const db = getDb();
+      const col = db?.collection('mp_school_integrations');
+      const byPlain = col
+        ? ((await col.findOne({ apiKeyPlain: key, active: true } as any)) as any)
+        : null;
+      if (byPlain) {
+        const { _id, ...rest } = byPlain;
+        school = { ...(rest as any), apiKeyHash: expectedHash };
+        await putSchoolIntegration({ ...(school as any), lastConnectedAt: new Date().toISOString() });
+      }
+    }
+
+    // Clearer error for inactive/revoked integrations.
+    if (!school) {
+      const db = getDb();
+      const col = db?.collection('mp_school_integrations');
+      const inactive = col
+        ? await col.findOne({ $or: [{ apiKeyHash: expectedHash }, { apiKeyPlain: key }] } as any)
+        : null;
+      if (inactive && (inactive as any).active === false) {
+        return res.status(401).json({ error: 'School integration is inactive/revoked. Reconnect it in Gtech admin.' });
+      }
+      return res.status(401).json({ error: 'Invalid or revoked school credentials' });
+    }
+
     req.school = {
       id: school.id,
       name: school.name,
     };
-    await import('./store.js').then(({ putSchoolIntegration }) =>
-      putSchoolIntegration({ ...school, lastConnectedAt: new Date().toISOString() }),
-    );
+    await putSchoolIntegration({ ...school, lastConnectedAt: new Date().toISOString() });
     next();
   }).catch(() => res.status(500).json({ error: 'Authentication error' }));
 }
