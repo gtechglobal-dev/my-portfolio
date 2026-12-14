@@ -224,15 +224,15 @@ router.post('/clients/:id/marketplace/connect', adminRoles('super_admin'), async
   if (client.marketplaceIntegrationId) return res.status(409).json({ error: 'Already connected' });
   const apiKey = generateApiKey('gts');
   const integration = {
-    id: makeId(), name: client.schoolName, apiKeyHash: hashApiKey(apiKey), prefix: 'gts',
-    active: true, permissions: ['launch', 'verify', 'sync'], createdAt: new Date().toISOString(),
-    clientId: client.id, projectId: client.projectId,
+    id: makeId(), name: client.schoolName, apiKeyHash: hashApiKey(apiKey), apiKeyPlain: apiKey, prefix: 'gts',
+    active: true, permissions: ['launch', 'verify', 'sync', 'purchase'], createdAt: new Date().toISOString(),
+    clientId: client.id, projectId: client.projectId, deliverySecret: '',
   };
   await putSchoolIntegration(integration as any);
   await update('sc_clients', 'id', client.id, { marketplaceIntegrationId: integration.id, marketplaceApiKeyHash: integration.apiKeyHash, updatedAt: new Date().toISOString() });
   if (client.projectId) await update('sc_projects', 'id', client.projectId, { marketplaceIntegrationId: integration.id, updatedAt: new Date().toISOString() });
   await logActivity({ clientId: client.id, projectId: client.projectId, actor: actor(req), action: 'marketplace.connected', detail: client.schoolName });
-  res.status(201).json({ integrationId: integration.id, apiKey });
+  res.status(201).json({ integrationId: integration.id, apiKey, deliverySecret: integration.deliverySecret });
 });
 
 router.post('/clients/:id/marketplace/rotate', adminRoles('super_admin'), async (req: AuthRequest, res: Response) => {
@@ -242,10 +242,10 @@ router.post('/clients/:id/marketplace/rotate', adminRoles('super_admin'), async 
   const { getSchoolIntegration } = await import('../marketplace/store.js');
   const integration = await getSchoolIntegration(client.marketplaceIntegrationId);
   if (!integration) return res.status(404).json({ error: 'Integration not found' });
-  await putSchoolIntegration({ ...integration, apiKeyHash: hashApiKey(apiKey), rotatedAt: new Date().toISOString() });
+  await putSchoolIntegration({ ...integration, apiKeyHash: hashApiKey(apiKey), apiKeyPlain: apiKey, rotatedAt: new Date().toISOString() });
   await update('sc_clients', 'id', client.id, { marketplaceApiKeyHash: hashApiKey(apiKey) });
   await logActivity({ clientId: client.id, projectId: client.projectId, actor: actor(req), action: 'marketplace.api_key_rotated', detail: client.schoolName });
-  res.json({ apiKey });
+  res.json({ apiKey, deliverySecret: integration.deliverySecret || '' });
 });
 
 router.post('/clients/:id/marketplace/launch-token', adminRoles('super_admin'), async (req: AuthRequest, res: Response) => {
@@ -351,11 +351,11 @@ router.patch('/agreements/:id', async (req: AuthRequest, res: Response) => {
 router.post('/agreements', adminRoles('super_admin'), async (req: AuthRequest, res: Response) => {
   const application = await findOne<ApplicationDoc>('sc_applications', { id: req.body.applicationId });
   if (!application) return res.status(404).json({ error: 'Application not found' });
-  const version = (await findAll<AgreementDoc>('sc_agreements', { applicationId: application.id })).length + 1;
+  const existing = await findAll<AgreementDoc>('sc_agreements', { applicationId: application.id });
+  const version = existing.length + 1;
   const clientToken = makeSecureToken('agr');
-  const accepted = await findOne<AgreementDoc>('sc_agreements', { applicationId: application.id, status: 'accepted' });
-  if (accepted) return res.status(409).json({ error: 'An accepted agreement exists. Create a new version.' });
   const now = new Date().toISOString();
+  const supersededIds = existing.filter((x) => ['accepted', 'pending', 'sent', 'viewed'].includes(String(x.status))).map((x)=>x.id);
   const agreement: AgreementDoc = {
     id: makeId(), reference: await (await import('../schools/store.js')).nextRef('GTECH-AGR', 'sc_agreements'),
     applicationId: application.id, clientId: application.clientId, version,
@@ -372,8 +372,9 @@ router.post('/agreements', adminRoles('super_admin'), async (req: AuthRequest, r
     createdBy: actor(req), createdAt: now, updatedAt: now,
   };
   await insert('sc_agreements', agreement);
+  for (const id of supersededIds) await update<AgreementDoc>('sc_agreements', 'id', id, { status: 'superseded', supersededBy: agreement.id, updatedAt: now } as any);
   await notify({ clientId: agreement.clientId, audience: 'client', title: 'Development agreement requires acceptance', message: `Agreement ${agreement.reference} is ready.`, type: 'agreement' });
-  await logActivity({ applicationId: application.id, actor: actor(req), action: 'agreement.created', detail: agreement.reference });
+  await logActivity({ applicationId: application.id, actor: actor(req), action: 'agreement.created', detail: agreement.reference + ' v' + version });
   res.status(201).json({ agreement, clientUrl: `/agreement/${clientToken}` });
 });
 

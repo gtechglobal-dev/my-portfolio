@@ -1,4 +1,4 @@
-import { Router, Request, Response } from "express";
+﻿import { Router, Request, Response } from "express";
 import bcrypt from "bcryptjs";
 import nodemailer from "nodemailer";
 import {
@@ -74,6 +74,15 @@ router.get("/verify", authMiddleware, (req: AuthRequest, res: Response) => {
   res.json({ valid: true, username: req.admin?.username });
 });
 
+router.post("/verify-password", authMiddleware, (req: Request, res: Response) => {
+  const password = String(req.body?.password || "");
+  if (!password) return res.status(400).json({ error: "Password required" });
+  if (!bcrypt.compareSync(password, ADMIN_PASSWORD_HASH)) {
+    return res.status(401).json({ error: "Invalid password" });
+  }
+  res.json({ ok: true });
+});
+
 router.post("/send-email", authMiddleware, async (req: AuthRequest, res: Response) => {
   const { to, subject, text } = req.body;
 
@@ -114,3 +123,4 @@ router.post("/send-email", authMiddleware, async (req: AuthRequest, res: Respons
 });
 
 export default router;
+

@@ -1,133 +1,41 @@
-import { useEffect, useState } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
-import {
-  LayoutDashboard, FileText, Users, ClipboardList, FolderKanban,
-  CreditCard, Settings, LogOut, RefreshCw, Copy, CheckCircle2,
-  AlertCircle, Plus, Send, KeyRound, Rocket, ShieldCheck, Upload, Eye, EyeOff,
-  ShoppingBag, Package, BarChart3, TrendingUp, Clock,
-} from 'lucide-react';
-import ConfirmModal from '../../components/ConfirmModal';
+﻿import { useEffect, useMemo, useState } from 'react';
+import { AlertTriangle, Copy, Download, Eye, EyeOff, FileText, KeyRound, LogOut, Plus, RefreshCw, School, Settings, ShieldCheck, Ticket, Wifi } from 'lucide-react';
 import { apiUrl } from '../../lib/api';
-import {
-  adminApi, ADMIN_TOKEN_KEY, dateLabel, downloadAdminDocument, fileToDataUrl, money, schoolsApi, stageLabel,
-} from '../../lib/schools';
+import { adminApi, ADMIN_TOKEN_KEY, dateLabel, money, schoolsApi, stageLabel } from '../../lib/schools';
 
-const MP_API = apiUrl('/api/admin/marketplace');
-
-const GROUPS: { label: string; items: { id: string; label: string; icon: any }[] }[] = [
-  { label: 'Overview', items: [
-    { id: 'overview', label: 'Overview', icon: LayoutDashboard },
-  ] },
-  { label: 'Onboarding', items: [
-    { id: 'applications', label: 'Applications', icon: ClipboardList },
-    { id: 'clients', label: 'Schools', icon: Users },
-    { id: 'documents', label: 'Proposals & Files', icon: FileText },
-    { id: 'agreements', label: 'School Agreements', icon: ShieldCheck },
-    { id: 'people', label: 'People & Classes', icon: Users },
-  ] },
-  { label: 'Delivery', items: [
-    { id: 'projects', label: 'Projects', icon: FolderKanban },
-    { id: 'operations', label: 'Payments & Operations', icon: CreditCard },
-  ] },
-  { label: 'Result PINs', items: [
-    { id: 'products', label: 'PIN Products', icon: ShoppingBag },
-    { id: 'pins', label: 'PIN Inventory', icon: KeyRound },
-    { id: 'orders', label: 'PIN Orders', icon: Package },
-  ] },
-  { label: 'Configuration', items: [
-    { id: 'settings', label: 'Settings', icon: Settings },
-  ] },
+type Tab = 'schools' | 'agreements' | 'pins' | 'settings';
+const TABS: { id: Tab; label: string; icon: any }[] = [
+  { id: 'schools', label: 'Schools', icon: School },
+  { id: 'agreements', label: 'TOS / Agreements', icon: FileText },
+  { id: 'pins', label: 'PINs', icon: KeyRound },
+  { id: 'settings', label: 'Settings', icon: Settings },
 ];
-
-const TABS = GROUPS.flatMap((group) => group.items);
-
-type Tab = 'overview' | 'applications' | 'clients' | 'documents' | 'agreements' | 'people'
-  | 'projects' | 'operations' | 'products' | 'pins' | 'orders' | 'settings';
-
-type PendingAction = {
-  title: string;
-  message: string;
-  from?: string;
-  to?: string;
-  confirmLabel: string;
-  tone: 'primary' | 'success' | 'danger';
-  action: () => void;
-};
-
-const TAB_PATHS: Record<string, Tab> = {
-  overview: 'overview',
-  applications: 'applications',
-  clients: 'clients',
-  proposals: 'documents',
-  documents: 'documents',
-  agreements: 'agreements',
-  people: 'people',
-  projects: 'projects',
-  operations: 'operations',
-  products: 'products',
-  pins: 'pins',
-  orders: 'orders',
-  settings: 'settings',
-};
-
-const BASE_PATH = '/admin/school-management';
-
-function tabFromPath(pathname: string): Tab {
-  const segment = pathname.split('/')[3];
-  return (segment && TAB_PATHS[segment]) || 'overview';
-}
-
-function pathForTab(active: Tab): string {
-  if (active === 'overview') return BASE_PATH;
-  if (active === 'documents') return `${BASE_PATH}/documents`;
-  return `${BASE_PATH}/${active}`;
-}
 
 function Login({ onLogin }: { onLogin: (token: string) => void }) {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
-
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    setLoading(true);
-    setError('');
+    setLoading(true); setError('');
     try {
-      const res = await fetch('/api/admin/login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username, password }),
-      });
+      const res = await fetch('/api/admin/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username, password }) });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Login failed');
       onLogin(data.token);
-    } catch (err: any) {
-      setError(err.message);
-    } finally {
-      setLoading(false);
-    }
+    } catch (err: any) { setError(err.message); } finally { setLoading(false); }
   }
-
   return (
     <div className="min-h-screen bg-ink flex items-center justify-center p-6">
       <form onSubmit={submit} className="card p-6 w-full max-w-sm space-y-4">
         <div className="text-center">
-          <div className="w-12 h-12 rounded-xl bg-violet-500/10 flex items-center justify-center mx-auto mb-3">
-            <ShieldCheck className="w-6 h-6 text-violet-400" />
-          </div>
-          <h1 className="text-xl font-bold">School Management</h1>
-          <p className="text-xs text-muted mt-1">Gtech Global internal portal</p>
+          <div className="w-12 h-12 rounded-xl bg-violet-500/10 flex items-center justify-center mx-auto mb-3"><ShieldCheck className="w-6 h-6 text-violet-400" /></div>
+          <h1 className="text-xl font-bold">School Management Admin</h1>
+          <p className="text-xs text-muted mt-1">Gtech Global</p>
         </div>
         <input required placeholder="Username" className="w-full px-4 py-3 rounded-lg bg-surface border border-white/[0.08] text-sm" value={username} onChange={(e) => setUsername(e.target.value)} />
-        <div className="relative">
-          <input required type={showPassword ? 'text' : 'password'} placeholder="Password" className="w-full px-4 py-3 pr-12 rounded-lg bg-surface border border-white/[0.08] text-sm" value={password} onChange={(e) => setPassword(e.target.value)} />
-          <button type="button" onClick={() => setShowPassword((visible) => !visible)} aria-label={showPassword ? 'Hide password' : 'Show password'}
-            className="absolute inset-y-0 right-0 flex items-center pr-3 text-muted hover:text-white transition-colors">
-            {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-          </button>
-        </div>
+        <input required type="password" placeholder="Password" className="w-full px-4 py-3 rounded-lg bg-surface border border-white/[0.08] text-sm" value={password} onChange={(e) => setPassword(e.target.value)} />
         {error && <p className="text-xs text-red-400">{error}</p>}
         <button disabled={loading} className="btn btn-primary w-full">{loading ? 'Signing in...' : 'Sign in'}</button>
       </form>
@@ -135,1241 +43,632 @@ function Login({ onLogin }: { onLogin: (token: string) => void }) {
   );
 }
 
-function Stat({ label, value }: { label: string; value: React.ReactNode }) {
-  return (
-    <div className="card p-4">
-      <div className="text-[10px] uppercase tracking-wider text-faint mb-1">{label}</div>
-      <div className="text-xl font-bold">{value}</div>
-    </div>
-  );
-}
-
-function StatusBadge({ status }: { status?: string }) {
-  return <span className="px-2 py-0.5 rounded-full bg-violet-500/10 border border-violet-500/20 text-violet-300 text-[10px]">{stageLabel(status)}</span>;
-}
+const card = 'rounded-2xl border border-white/[0.08] bg-[#111115]';
+const input = 'w-full px-3 py-2.5 rounded-lg bg-surface border border-white/[0.08] text-sm text-white outline-none focus:border-violet-500/40';
+const btn = 'px-3 py-2 rounded-lg text-xs font-medium transition-colors disabled:opacity-50';
 
 export default function SchoolManagementAdmin({ embedded = false }: { embedded?: boolean }) {
-  const { pathname } = useLocation();
-  const navigate = useNavigate();
   const [token, setToken] = useState<string | null>(() => localStorage.getItem(ADMIN_TOKEN_KEY));
-  const [tab, setTab] = useState<Tab>(() => tabFromPath(pathname));
-  const [data, setData] = useState<any>({});
+  const [tab, setTab] = useState<Tab>('schools');
+  const [loading, setLoading] = useState(false);
+  const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [detail, setDetail] = useState<any>(null);
-  const [forms, setForms] = useState<any>({
-    convert: {}, proposal: {}, agreement: {}, settings: {}, training: {}, handover: {}, document: { category: 'other', clientVisible: true },
-  });
-  const [pendingAction, setPendingAction] = useState<PendingAction | null>(null);
-  const [schoolGroups, setSchoolGroups] = useState<any[]>([]);
-  const [selectedGroupId, setSelectedGroupId] = useState('');
-  const [agreementDrafts, setAgreementDrafts] = useState<Record<string, { content: string; additionalTerms: string }>>({});
-  const [telegramDraft, setTelegramDraft] = useState<{ clientId: string; chatId: string; enabled: boolean }>({ clientId: '', chatId: '', enabled: false });
-  const [messages, setMessages] = useState<any[]>([]);
-  const [messageText, setMessageText] = useState('');
-  const [showProductForm, setShowProductForm] = useState(false);
-  const [showBatchForm, setShowBatchForm] = useState(false);
-  const [schoolOnly, setSchoolOnly] = useState(true);
-  const [productForm, setProductForm] = useState({ name: '', slug: '', description: '', price: '1000', minQty: '1', maxQty: '500', usageLimit: '4', session: '', type: 'DIGITAL_PIN' });
+  const [groups, setGroups] = useState<any[]>([]);
+  const [clients, setClients] = useState<any[]>([]);
+  const [agreements, setAgreements] = useState<any[]>([]);
+  const [settings, setSettings] = useState<any>(null);
+  const [pins, setPins] = useState<any[]>([]);
+  const [batches, setBatches] = useState<any[]>([]);
+  const [selectedId, setSelectedId] = useState('');
+  const [agreementDraft, setAgreementDraft] = useState({ content: '', additionalTerms: '' });
   const [batchForm, setBatchForm] = useState({ name: '', count: '100', session: '', usageLimit: '4', validityDays: '' });
+  const [settingsDraft, setSettingsDraft] = useState<any>({});
+  const [revealedKey, setRevealedKey] = useState<{ clientId: string; value: string; deliverySecret?: string } | null>(null);
+  const [integrations, setIntegrations] = useState<any[]>([]);
+  const [keyPrompt, setKeyPrompt] = useState<{ clientId: string; integrationId: string; action: 'reveal' | 'rotate' } | null>(null);
+  const [keyPassword, setKeyPassword] = useState('');
+  const [visibleKeys, setVisibleKeys] = useState<Record<string, boolean>>({});
+  const [toast, setToast] = useState<{msg:string; x:number; y:number} | null>(null);
+  const [newVersionDraft, setNewVersionDraft] = useState<{ open: boolean; content: string; additionalTerms: string }>({ open: false, content: '', additionalTerms: '' });
 
-  async function mpRequest<T = any>(path: string, options: RequestInit = {}): Promise<T> {
-    const res = await fetch(`${MP_API}${path}`, {
-      ...options,
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}`, ...(options.headers as Record<string, string> || {}) },
-    });
-    const text = await res.text();
-    let data: any = {};
-    try { data = text ? JSON.parse(text) : {}; } catch { throw new Error('The marketplace API returned an invalid response.'); }
+  const selected = useMemo(() => groups.find((g) => String(g?.client?.id || '') === selectedId) || groups[0] || null, [groups, selectedId]);
+  const selectedClient = useMemo(() => clients.find((c) => c.id === selected?.client?.id) || selected?.client || null, [clients, selected]);
+  const selectedAgreements = useMemo(() => {
+    const id = selected?.client?.id;
+    const list = agreements.filter((a) => a.clientId === id || a.applicationId === selected?.client?.applicationId);
+    return list.sort((a, b) => Number(b.version || 0) - Number(a.version || 0) || String(b.createdAt).localeCompare(String(a.createdAt)));
+  }, [agreements, selected]);
+
+  async function mp(path: string, options: RequestInit = {}) {
+    const res = await fetch(apiUrl(`/api/admin/marketplace${path}`), { ...options, headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}`, ...(options.headers as Record<string, string> || {}) } });
+    const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.error || 'Marketplace request failed');
-    return data as T;
+    return data;
   }
 
-  async function createProduct() {
-    await act(() => mpRequest('/products', { method: 'POST', body: JSON.stringify({
-      ...productForm, price: Number(productForm.price), minQty: Number(productForm.minQty),
-      maxQty: Number(productForm.maxQty), usageLimit: Number(productForm.usageLimit),
-      categoryId: 'default', available: true, featured: true, schoolOnly,
-      instructions: 'PINs are delivered to the school stock queue after payment.',
-    }) }), 'Product created.');
-    setShowProductForm(false);
-  }
-
-  async function generateBatch() {
-    await act(() => mpRequest('/pin-batches', { method: 'POST', body: JSON.stringify({
-      name: batchForm.name || `Batch ${new Date().toLocaleDateString()}`,
-      count: Number(batchForm.count), session: batchForm.session || undefined,
-      usageLimit: Number(batchForm.usageLimit), validityDays: batchForm.validityDays ? Number(batchForm.validityDays) : undefined,
-    }) }), 'PIN batch generated.');
-    setShowBatchForm(false);
-  }
-
-  async function revokePin(id: string) {
-    await act(() => mpRequest(`/pins/${id}/revoke`, { method: 'POST' }), 'PIN revoked.');
-  }
-
-  useEffect(() => {
-    if (embedded) return;
-    setTab(tabFromPath(pathname));
-  }, [pathname, embedded]);
-
-  function selectTab(next: Tab) {
-    setTab(next);
-    if (!embedded && pathname !== pathForTab(next)) navigate(pathForTab(next), { replace: true });
-  }
-
-  async function load() {
+  async function load(silent = false) {
     if (!token) return;
+    if (!silent) setLoading(true);
+    setError('');
     try {
-      setError('');
-      const results = await Promise.allSettled([
-        adminApi.overview(), adminApi.applications(), adminApi.clients(),
-        adminApi.proposals(), adminApi.agreements(), adminApi.projects(),
-        adminApi.payments(), adminApi.issues(), adminApi.trainings(),
-        adminApi.handovers(), adminApi.documents(), adminApi.packages(), adminApi.faqs(),
-        adminApi.settings(), adminApi.reports(), schoolsApi.getAdminSchools(),
-        mpRequest('/overview'), mpRequest('/products'), mpRequest('/pins'), mpRequest('/orders'), mpRequest('/pin-batches'),
+      const [g, c, a, s, p, b, i] = await Promise.allSettled([
+        schoolsApi.getAdminSchools(),
+        adminApi.clients(),
+        adminApi.agreements(),
+        adminApi.settings(),
+        mp('/pins?limit=100'),
+        mp('/pin-batches'),
+        mp('/schools'),
       ]);
-      if (results.some((r) => r.status === 'rejected' && String((r as any).reason?.message).includes('Authentication'))) {
-        localStorage.removeItem(ADMIN_TOKEN_KEY);
-        setToken(null);
-        return;
+      if ([g, c, a, s].some((r) => r.status === 'rejected' && String((r as any).reason?.message || '').toLowerCase().includes('auth'))) {
+        localStorage.removeItem(ADMIN_TOKEN_KEY); setToken(null); return;
       }
-      const nextSchoolGroups = (results[15] as any).value?.groups || [];
-      setSchoolGroups(nextSchoolGroups);
-      setData({
-        overview: (results[0] as any).value,
-        applications: (results[1] as any).value?.applications || [],
-        clients: (results[2] as any).value?.clients || [],
-        proposals: (results[3] as any).value?.proposals || [],
-        agreements: (results[4] as any).value?.agreements || [],
-        projects: (results[5] as any).value?.projects || [],
-        payments: (results[6] as any).value?.payments || [],
-        issues: (results[7] as any).value?.issues || [],
-        trainings: (results[8] as any).value?.trainings || [],
-        handovers: (results[9] as any).value?.handovers || [],
-        documents: (results[10] as any).value?.documents || [],
-        packages: (results[11] as any).value?.packages || [],
-        faqs: (results[12] as any).value?.faqs || [],
-        settings: (results[13] as any).value?.settings,
-        reports: (results[14] as any).value,
-        schoolGroups: nextSchoolGroups,
-        mpOverview: (results[16] as any).value,
-        mpProducts: (results[17] as any).value?.products || [],
-        mpPins: (results[18] as any).value?.pins || [],
-        mpOrders: (results[19] as any).value?.orders || [],
-        mpBatches: (results[20] as any).value?.batches || [],
+      const nextGroups = g.status === 'fulfilled' ? (g.value.groups || []) : [];
+      setGroups(nextGroups);
+      setClients(c.status === 'fulfilled' ? (c.value.clients || []) : []);
+      setAgreements(a.status === 'fulfilled' ? (a.value.agreements || []) : []);
+      const st = s.status === 'fulfilled' ? s.value.settings : null;
+      setSettings(st);
+      setSettingsDraft((prev: any) => Object.keys(prev).length ? prev : {
+        contactEmail: st?.contact?.email || '',
+        contactWhatsapp: st?.contact?.whatsapp || '',
+        terms: st?.terms || '',
+        agreementTemplate: st?.agreementTemplate || '',
       });
-    } catch (err: any) {
-      setError(err.message);
-    }
+      setPins(p.status === 'fulfilled' ? (p.value.pins || []) : []);
+      setBatches(b.status === 'fulfilled' ? (b.value.batches || []) : []);
+      setIntegrations(i.status === 'fulfilled' ? ((i.value as any).schools || []) : []);
+      if (!selectedId && nextGroups[0]?.client?.id) setSelectedId(String(nextGroups[0].client.id));
+    } catch (err: any) { setError(err.message); } finally { setLoading(false); }
   }
 
   useEffect(() => { load(); }, [token]);
+  useEffect(() => {
+    const current = selectedAgreements[0];
+    setAgreementDraft({ content: String(current?.content || ''), additionalTerms: String(current?.additionalTerms || '') });
+  }, [selected?.client?.id, selectedAgreements[0]?.id]);
 
-  async function act(fn: () => Promise<any>, success = 'Saved.') {
-    setBusy(true);
-    setError('');
-    setNotice('');
-    try {
-      const result = await fn();
-      setNotice(success);
-      await load();
-      return result;
-    } catch (err: any) {
-      setError(err.message);
-      return null;
-    } finally {
-      setBusy(false);
-    }
+  function onLogin(t: string) { localStorage.setItem(ADMIN_TOKEN_KEY, t); setToken(t); }
+  function flash(msg: string, kind: 'ok'|'err'='ok', ms=2600) {
+    const x = Math.max(window.innerWidth / 2 - 110, 20);
+    setToast({ msg: (kind==='err' ? 'Error: ' : '') + msg, x, y: 18 });
+    window.setTimeout(() => setToast((t) => (t?.msg === ((kind==='err' ? 'Error: ' : '') + msg) ? null : t)), ms);
   }
-
-  function login(t: string) {
-    localStorage.setItem(ADMIN_TOKEN_KEY, t);
-    setToken(t);
-  }
-
-  function logout() {
-    localStorage.removeItem(ADMIN_TOKEN_KEY);
-    setToken(null);
-  }
-
-  async function copy(text: string, label: string) {
+  function logout() { localStorage.removeItem(ADMIN_TOKEN_KEY); setToken(null); }
+  async function copy(text: string, label: string, ev?: React.MouseEvent) {
     try {
       await navigator.clipboard.writeText(text);
-      setNotice(`${label} copied.`);
-    } catch { setError('Could not copy to clipboard.'); }
+      const x = ev ? Math.min(ev.clientX, window.innerWidth - 220) : window.innerWidth / 2;
+      const y = ev ? Math.max(ev.clientY - 44, 10) : 20;
+      setToast({ msg: `${label} copied`, x, y });
+      window.setTimeout(() => setToast((t) => (t?.msg === `${label} copied` ? null : t)), 1600);
+    } catch { setError('Could not copy.'); }
+  }
+  async function run(key: string, fn: () => Promise<any>, ok: string) {
+    setBusy(key); setError(''); setNotice('');
+    try { const r = await fn(); setNotice(ok); await load(true); return r; }
+    catch (err: any) { setError(err.message); return null; }
+    finally { setBusy(''); }
   }
 
-  function groupKey(group: any) {
-    return String(group?.client?.id || group?.project?.id || group?.client?.reference || '');
-  }
+  const selectedIntegration = useMemo(() => {
+    const id = selectedClient?.marketplaceIntegrationId;
+    return integrations.find((x: any) => x.id === id) || null;
+  }, [integrations, selectedClient?.marketplaceIntegrationId]);
 
-  function selectSchoolGroup(group: any) {
-    setSelectedGroupId(groupKey(group));
-    const agreement = group?.agreements?.[0];
-    if (agreement?.id) {
-      setAgreementDrafts((prev) => ({
-        ...prev,
-        [agreement.id]: { content: String(agreement.content || ''), additionalTerms: String(agreement.additionalTerms || '') },
-      }));
-    }
-    setTelegramDraft({
-      clientId: String(group?.client?.id || ''),
-      chatId: String(group?.client?.telegramChatId || ''),
-      enabled: group?.client?.telegramEnabled === true,
-    });
-    setMessageText('');
+  async function connectSchool(clientId: string) {
+    const r = await run(`connect-${clientId}`, () => adminApi.connectMarketplace(clientId), 'School connected. API key generated (hidden).');
+    if (r?.apiKey) { setRevealedKey({ clientId, value: r.apiKey, deliverySecret: r.deliverySecret || '' }); setVisibleKeys((p) => ({ ...p, [clientId]: false })); }
   }
-
-  async function refreshMessages(projectId: string) {
-    if (!projectId) {
-      setMessages([]);
-      return;
-    }
+  function requestRevealKey(clientId: string, integrationId: string) {
+    setError(''); setKeyPassword(''); setKeyPrompt({ clientId, integrationId, action: 'reveal' });
+  }
+  function requestRotateKey(clientId: string, integrationId: string) {
+    setError(''); setKeyPassword(''); setKeyPrompt({ clientId, integrationId, action: 'rotate' });
+  }
+  async function confirmKeyPassword(e: React.FormEvent) {
+    e.preventDefault();
+    if (!keyPrompt) return;
+    setBusy('key-action'); setError('');
     try {
-      const result = await schoolsApi.adminGetMessages(projectId);
-      setMessages(result.messages || []);
-    } catch (err: any) {
-      setError(err.message);
-    }
+      const res = await fetch('/api/admin/verify-password', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify({ password: keyPassword }) });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Password verification failed');
+      if (keyPrompt.action === 'reveal') {
+        const r = await mp(`/schools/${encodeURIComponent(keyPrompt.integrationId)}/reveal`, { method: 'POST', body: JSON.stringify({ password: keyPassword }) });
+        if (!r?.apiKey) throw new Error(r?.error || 'No stored API key found. Rotate key to generate one.');
+        setRevealedKey({ clientId: keyPrompt.clientId, value: r.apiKey });
+        setVisibleKeys((p) => ({ ...p, [keyPrompt.clientId]: true }));
+      } else {
+        const r = await mp(`/schools/${encodeURIComponent(keyPrompt.integrationId)}/rotate`, { method: 'POST' });
+        if (!r?.apiKey) throw new Error(r?.error || 'Could not rotate key');
+        setRevealedKey({ clientId: keyPrompt.clientId, value: r.apiKey });
+        setVisibleKeys((p) => ({ ...p, [keyPrompt.clientId]: true }));
+        await load(true);
+      }
+      setKeyPrompt(null); setKeyPassword('');
+    } catch (err: any) { setError(err.message); } finally { setBusy(''); }
   }
-
-  const selectedGroup = schoolGroups.find((group) => groupKey(group) === selectedGroupId) || null;
-  const selectedProjectId = String(selectedGroup?.project?.id || selectedGroup?.client?.projectId || '');
-  const selectedAgreement = selectedGroup?.agreements?.[0] || null;
-
-  useEffect(() => {
-    if (!selectedGroupId && schoolGroups.length) selectSchoolGroup(schoolGroups[0]);
-  }, [schoolGroups, selectedGroupId]);
-
-  useEffect(() => {
-    if (tab !== 'people' || !selectedProjectId) {
-      setMessages([]);
-      return;
-    }
-    void refreshMessages(selectedProjectId);
-  }, [tab, selectedProjectId]);
-
-  function requestApplicationStatus(status: string) {
-    const application = detail?.application;
-    if (!application) return;
-    const from = stageLabel(application.status);
-    const to = stageLabel(status);
-    const isAccept = status === 'accepted';
-    const isReject = status === 'rejected';
-    setPendingAction({
-      title: isAccept ? 'Approve & move application?' : `Move application to ${to}?`,
-      message: isAccept
-        ? `Approve ${application.school.name}'s application and move it to ${to}?`
-        : `Move ${application.school.name}'s application from ${from} to ${to}?`,
-      from,
-      to,
-      confirmLabel: isAccept ? 'Approve & move' : `Move to ${to}`,
-      tone: isReject ? 'danger' : isAccept ? 'success' : 'primary',
-      action: () => void act(() => adminApi.updateApplication(application.id, { status }), 'Status updated.'),
-    });
+  function downloadAgreementPdf(agreement: any, schoolName?: string) {
+    if (!agreement) return;
+    const win = window.open('', '_blank', 'width=900,height=700');
+    if (!win) { setError('Popup blocked. Allow popups to download PDF.'); return; }
+    const content = String(agreement.content || '').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const extra = String(agreement.additionalTerms || '').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    win.document.write(`<!doctype html><html><head><title>${String(schoolName || 'School')} - Agreement</title>
+      <style>body{font-family:Arial,Helvetica,sans-serif;color:#1a1a1a;padding:40px;line-height:1.7;max-width:900px;margin:0 auto}
+      h1{font-size:22px;margin:0 0 6px} .meta{color:#666;font-size:12px;margin-bottom:24px}
+      pre{white-space:pre-wrap;font-family:inherit;font-size:13px;line-height:1.8;margin:0}
+      .extra{margin-top:24px;padding-top:16px;border-top:1px solid #ddd}.label{font-size:12px;font-weight:700;color:#555;margin-bottom:6px}
+      @media print{body{padding:20px}}</style></head><body>
+      <div style="font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:#666;margin-bottom:8px">Gtech Global School Management</div>
+      <h1>School Website and Management System Service Terms</h1>
+      <div class="meta">${String(schoolName || '')} · ${String(agreement.reference || '')} · v${String(agreement.version || '')} · ${new Date().toLocaleString()}</div>
+      <pre>${content}</pre>
+      ${extra ? `<div class="extra"><div class="label">Additional terms</div><pre>${extra}</pre></div>` : ''}
+      <script>window.onload=function(){window.print();}</script>
+      </body></html>`);
+    win.document.close();
   }
-
-  if (!token) {
-    if (embedded) return <div className="card p-6 text-sm text-muted">Sign in to Gtech Admin to manage schools.</div>;
-    return <Login onLogin={login} />;
+  async function publishNewAgreementVersion() {
+    const appId = selected?.client?.applicationId;
+    if (!appId) { setError('This school has no application record to attach a new agreement version.'); return; }
+    if (!newVersionDraft.content.trim()) { setError('Agreement content is required.'); return; }
+    if (!window.confirm('Publish this as a new agreement version for this school?')) return;
+    const r = await run('new-agreement', () => adminApi.createAgreement({ applicationId: appId, content: newVersionDraft.content, additionalTerms: newVersionDraft.additionalTerms, projectDescription: `Service terms for ${selected?.client?.schoolName || 'school'}` }), 'New agreement version published.');
+    if (r) setNewVersionDraft({ open: false, content: '', additionalTerms: '' });
   }
-
-  const applications = data.applications || [];
-  const clients = data.clients || [];
-  const projects = data.projects || [];
-  const proposals = data.proposals || [];
-  const agreements = data.agreements || [];
-  const payments = data.payments || [];
-  const issues = data.issues || [];
-  const documents = data.documents || [];
-  const settings = data.settings || {};
-  const mpOverview = data.mpOverview || null;
-  const mpProducts = data.mpProducts || [];
-  const mpPins = data.mpPins || [];
-  const mpOrders = data.mpOrders || [];
-  const mpBatches = data.mpBatches || [];
-  const selectedClientId = String(selectedGroup?.client?.id || '');
-  const selectedAgreementId = String(selectedAgreement?.id || '');
-  const agreementDraft = agreementDrafts[selectedAgreementId] || {};
-  const agreementContent = agreementDraft.content ?? String(selectedAgreement?.content || '');
-  const additionalTerms = agreementDraft.additionalTerms ?? String(selectedAgreement?.additionalTerms || '');
-  const telegramChatId = telegramDraft.clientId === selectedClientId ? telegramDraft.chatId : String(selectedGroup?.client?.telegramChatId || '');
-  const telegramEnabled = telegramDraft.clientId === selectedClientId ? telegramDraft.enabled : selectedGroup?.client?.telegramEnabled === true;
-
   async function saveAgreement() {
-    if (!selectedAgreement?.id) return;
-    const agreementId = String(selectedAgreement.id);
-    const result = await act(() => schoolsApi.updateAgreement(agreementId, { content: agreementContent }), 'Agreement saved.');
-    if (result?.agreement) {
-      setAgreementDrafts((prev) => ({ ...prev, [agreementId]: { content: String(result.agreement.content || ''), additionalTerms: String(result.agreement.additionalTerms || '') } }));
-    }
+    const a = selectedAgreements[0];
+    if (!a) return;
+    await run('save-agreement', () => schoolsApi.updateAgreement(a.id, { content: agreementDraft.content, additionalTerms: agreementDraft.additionalTerms }), 'Agreement saved.');
+  }
+  async function createAgreementVersion() {
+    const appId = selected?.client?.applicationId;
+    if (!appId) { setError('This school has no application record to attach a new agreement version.'); return; }
+    if (!window.confirm('Create a new TOS/agreement version for this school?')) return;
+    await run('new-agreement', () => adminApi.createAgreement({ applicationId: appId, content: agreementDraft.content || settings?.agreementTemplate || settings?.terms || '', additionalTerms: agreementDraft.additionalTerms, projectDescription: `Service terms for ${selected?.client?.schoolName || 'school'}` }), 'New agreement version created.');
+  }
+  async function generatePins(e: React.FormEvent) {
+    e.preventDefault();
+    await run('generate-pins', () => mp('/pin-batches', { method: 'POST', body: JSON.stringify({ name: batchForm.name || `PIN Batch ${new Date().toLocaleDateString()}`, count: Number(batchForm.count || 0), session: batchForm.session || undefined, usageLimit: Number(batchForm.usageLimit || 4), validityDays: batchForm.validityDays ? Number(batchForm.validityDays) : undefined }) }), 'PIN batch generated.');
+    setBatchForm({ name: '', count: '100', session: '', usageLimit: '4', validityDays: '' });
+  }
+  async function revokePin(id: string) {
+    if (!window.confirm('Revoke this PIN?')) return;
+    await run(`revoke-${id}`, () => mp(`/pins/${id}/revoke`, { method: 'POST' }), 'PIN revoked.');
+  }
+  async function saveSettings(e: React.FormEvent) {
+    e.preventDefault();
+    await run('save-settings', () => adminApi.saveSettings({ ...settings, contact: { ...(settings?.contact || {}), email: settingsDraft.contactEmail, whatsapp: settingsDraft.contactWhatsapp }, terms: settingsDraft.terms, agreementTemplate: settingsDraft.agreementTemplate }), 'Settings saved.');
   }
 
-  async function saveAdditionalTerms() {
-    if (!selectedAgreement?.id) return;
-    const agreementId = String(selectedAgreement.id);
-    const result = await act(() => schoolsApi.updateAgreement(agreementId, { additionalTerms }), 'Additional terms saved.');
-    if (result?.agreement) {
-      setAgreementDrafts((prev) => ({ ...prev, [agreementId]: { content: String(result.agreement.content || ''), additionalTerms: String(result.agreement.additionalTerms || '') } }));
-    }
-  }
+  if (!token) return embedded ? <div className="card p-6 text-sm text-muted">Sign in to Gtech Admin to manage schools.</div> : <Login onLogin={onLogin} />;
 
-  async function sendAdminMessage() {
-    const text = messageText.trim();
-    if (!text || !selectedProjectId) return;
-    const result = await act(() => schoolsApi.adminSendMessage(selectedProjectId, text), 'Message sent.');
-    if (result) {
-      setMessageText('');
-      await refreshMessages(selectedProjectId);
-    }
-  }
-
-  async function markMessageRead(message: any) {
-    if (!message?.id) return;
-    await act(() => schoolsApi.markMessageRead(String(message.id)), 'Message marked read.');
-    if (selectedProjectId) await refreshMessages(selectedProjectId);
-  }
-
-  async function saveTelegram() {
-    if (!selectedGroup?.client?.id) return;
-    const clientId = String(selectedGroup.client.id);
-    const result = await act(() => schoolsApi.updateClientTelegram(clientId, { telegramChatId: telegramChatId.trim(), telegramEnabled }), 'Telegram settings saved.');
-    if (result?.client) {
-      setTelegramDraft({ clientId: String(result.client.id || clientId), chatId: String(result.client.telegramChatId || ''), enabled: result.client.telegramEnabled === true });
-    }
-  }
-
-  function setGuidelineValue(index: number, key: string, value: string) {
-    setForms((p: any) => {
-      const videos = [...(p.settings.guidelineVideos || settings.guidelineVideos || [])].map((item: any) => ({ ...item }));
-      if (!videos[index]) return p;
-      videos[index] = { ...videos[index], [key]: value };
-      return { ...p, settings: { ...p.settings, guidelineVideos: videos } };
-    });
-  }
-
-  function addGuidelineVideo() {
-    setForms((p: any) => {
-      const videos = [...(p.settings.guidelineVideos || settings.guidelineVideos || [])].map((item: any) => ({ ...item }));
-      videos.push({ id: `video-${Date.now()}`, title: '', url: '', description: '', posterUrl: '', type: 'file' });
-      return { ...p, settings: { ...p.settings, guidelineVideos: videos } };
-    });
-  }
-
-  function removeGuidelineVideo(index: number) {
-    setForms((p: any) => {
-      const videos = [...(p.settings.guidelineVideos || settings.guidelineVideos || [])].map((item: any) => ({ ...item }));
-      return { ...p, settings: { ...p.settings, guidelineVideos: videos.filter((_: any, i: number) => i !== index) } };
-    });
-  }
-
-  async function openApplication(id: string) {
-    const result = await act(() => adminApi.application(id), '');
-    if (result) setDetail(result);
-  }
-
-  function setVideoValue(key: string, value: string) {
-    setForms((p: any) => ({
-      ...p,
-      settings: { ...p.settings, onboardingVideo: { ...(p.settings.onboardingVideo || {}), [key]: value } },
-    }));
-  }
-
-  function setDownloadValue(index: number, url: string) {
-    setForms((p: any) => {
-      const video = p.settings.onboardingVideo || {};
-      const qualities = ['1080p', '720p', '480p'];
-      const quality = qualities[index];
-      const downloads = [...(video.downloads || [])].filter((item: any) => item?.quality !== quality);
-      if (url.trim()) downloads.push({ label: `Download ${quality}`, quality, url: url.trim() });
-      downloads.sort((a: any, b: any) => qualities.indexOf(a.quality) - qualities.indexOf(b.quality));
-      return { ...p, settings: { ...p.settings, onboardingVideo: { ...video, downloads } } };
-    });
-  }
+  const pinStats = {
+    available: pins.filter((p) => p.status === 'available').length,
+    sold: pins.filter((p) => p.status === 'sold').length,
+    redeemed: pins.filter((p) => p.status === 'redeemed').length,
+    revoked: pins.filter((p) => p.status === 'revoked').length,
+  };
 
   return (
-    <>
-    <div className={embedded ? 'text-[#f5f5f5]' : 'min-h-screen bg-ink text-[#f5f5f5] flex'}>
-      {!embedded && (
-      <aside className="w-64 shrink-0 border-r border-white/[0.06] bg-surface/40 p-4 overflow-y-auto hidden lg:block">
-        <div className="px-3 py-4 mb-3">
-          <div className="font-bold">Gtech Global <span className="text-violet-400">School Management</span></div>
-          <div className="text-[10px] text-faint mt-1">One console for schools & result PINs</div>
-        </div>
-        <nav className="space-y-4">
-          {GROUPS.map((group) => (
-            <div key={group.label}>
-              <div className="px-3 mb-1 text-[10px] uppercase tracking-wider text-faint">{group.label}</div>
-              <div className="space-y-1">
-                {group.items.map((item) => (
-                  <button key={item.id} onClick={() => selectTab(item.id as Tab)}
-                    className={`w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm transition ${tab === item.id ? 'bg-violet-500/10 text-violet-300' : 'text-muted hover:text-white hover:bg-white/[0.04]'}`}>
-                    <item.icon className="w-4 h-4" /> {item.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-          ))}
-        </nav>
-        <div className="pt-4 mt-4 border-t border-white/[0.06]">
-          <button onClick={logout} className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm text-muted hover:text-white hover:bg-white/[0.04]">
-            <LogOut className="w-4 h-4" /> Sign out
-          </button>
-        </div>
-      </aside>
-      )}
-
-      <main className={embedded ? 'min-w-0' : 'flex-1 min-w-0 px-4 md:px-8 py-8'}>
-        <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
+    <div className={embedded ? '' : 'min-h-screen bg-ink text-white'}>
+      <div className={embedded ? 'space-y-4' : 'max-w-7xl mx-auto px-3 sm:px-4 md:px-6 py-4 sm:py-6 space-y-4 sm:space-y-5'}>
+        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
           <div>
-            <h1 className={embedded ? 'text-lg font-bold' : 'text-2xl font-bold'}>{TABS.find((t) => t.id === tab)?.label}</h1>
-            <p className="text-xs text-muted mt-1">Onboard schools, deliver projects, and sell result-checking PINs from one place.</p>
+            <p className="text-[11px] uppercase tracking-[0.18em] text-violet-300/80">Gtech Global</p>
+            <h1 className={embedded ? 'text-xl font-bold' : 'text-2xl font-bold'}>School Management Admin</h1>
+            <p className="text-sm text-muted mt-1">Manage school profiles, onboarding, TOS, PINs, and website connectivity.</p>
           </div>
           <div className="flex items-center gap-2">
-            {embedded && (
-              <select
-                value={tab}
-                onChange={(e) => selectTab(e.target.value as Tab)}
-                className="px-3 py-2 rounded-lg bg-surface border border-white/[0.08] text-xs text-white"
-                aria-label="School Management section"
-              >
-                {GROUPS.map((group) => (
-                  <optgroup key={group.label} label={group.label}>
-                    {group.items.map((item) => (
-                      <option key={item.id} value={item.id}>{item.label}</option>
-                    ))}
-                  </optgroup>
-                ))}
-              </select>
-            )}
-            <button onClick={load} className="btn btn-outline !py-2 !px-4"><RefreshCw className="w-4 h-4" /> Refresh</button>
-            {!embedded && <button onClick={logout} className="btn btn-outline !py-2 !px-4 lg:hidden"><LogOut className="w-4 h-4" /></button>}
+            <button onClick={() => load()} className={`${btn} bg-white/[0.05] hover:bg-white/[0.09] text-white`}><RefreshCw className={`w-4 h-4 inline mr-1 ${loading ? 'animate-spin' : ''}`} />Refresh</button>
+            {!embedded && <button onClick={logout} className={`${btn} bg-white/[0.05] hover:bg-white/[0.09] text-muted`}><LogOut className="w-4 h-4 inline mr-1" />Logout</button>}
           </div>
         </div>
 
-        {!embedded && (
-        <div className="flex lg:hidden gap-2 overflow-x-auto mb-6 pb-2">
-          {TABS.map((item) => (
-            <button key={item.id} onClick={() => selectTab(item.id as Tab)} className={`px-3 py-2 rounded-lg text-xs whitespace-nowrap ${tab === item.id ? 'bg-violet-500/20 text-violet-300' : 'bg-surface text-muted'}`}>
-              {item.label}
-            </button>
+        {/* notifications are shown as floating toasts / inline where relevant */}
+
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          {[{ label: 'Schools', value: groups.length }, { label: 'Connected', value: clients.filter((c) => c.marketplaceIntegrationId).length }, { label: 'PINs Available', value: pinStats.available }, { label: 'PIN Batches', value: batches.length }].map((s) => (
+            <div key={s.label} className={`${card} p-4`}>
+              <div className="text-[11px] uppercase tracking-wider text-faint">{s.label}</div>
+              <div className="text-xl sm:text-2xl font-bold mt-1">{s.value}</div>
+            </div>
           ))}
         </div>
-        )}
 
-        {error && <div className="mb-4 flex items-center gap-2 text-sm text-red-400"><AlertCircle className="w-4 h-4" /> {error}</div>}
-        {notice && <div className="mb-4 flex items-center gap-2 text-sm text-emerald-400"><CheckCircle2 className="w-4 h-4" /> {notice}</div>}
-
-        {tab === 'overview' && (
-          <div className="space-y-6">
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-              <Stat label="Applications" value={data.overview?.totalApplications ?? 0} />
-              <Stat label="Active projects" value={data.overview?.activeProjects ?? 0} />
-              <Stat label="Project value" value={money(data.overview?.totalProjectValue || 0)} />
-              <Stat label="Verified revenue" value={money(data.reports?.verifiedRevenue || data.overview?.totalPaymentsReceived || 0)} />
-              <Stat label="Conversion rate" value={`${data.reports?.conversionRate || 0}%`} />
-              <Stat label="Proposals sent" value={data.reports?.proposalsSent || 0} />
-              <Stat label="Outstanding" value={money(data.reports?.outstanding || 0)} />
-              <Stat label="Completed projects" value={data.reports?.completedProjects || 0} />
-            </div>
-            <div className="card p-6">
-              <h2 className="font-semibold mb-4">Recent applications</h2>
-              <div className="space-y-2">
-                {(data.overview?.recentApplications || []).map((app: any) => (
-                  <button key={app.id} onClick={() => openApplication(app.id)} className="w-full flex items-center justify-between gap-4 p-3 rounded-lg bg-surface/60 hover:bg-surface text-left">
-                    <div>
-                      <div className="text-sm font-medium">{app.school.name}</div>
-                      <div className="text-[11px] text-faint">{app.reference} · {app.applicant.email}</div>
-                    </div>
-                    <StatusBadge status={app.status} />
-                  </button>
-                ))}
-                {!data.overview?.recentApplications?.length && <p className="text-sm text-muted">No applications yet.</p>}
+        <div className="flex gap-2 overflow-x-auto pb-1 -mx-1 px-1">
+          {TABS.map((t) => { const Icon = t.icon; const active = tab === t.id; return (
+            <button key={t.id} onClick={() => setTab(t.id)} className={`${btn} flex items-center gap-2 ${active ? 'bg-violet-500/15 text-violet-200 border border-violet-500/25' : 'bg-white/[0.04] text-muted border border-transparent hover:text-white'}`}>
+              <Icon className="w-4 h-4 shrink-0" /><span className="whitespace-nowrap">{t.label}</span>
+            </button>
+          ); })}
+        </div>
+        {tab === 'schools' && (
+          <div className="grid lg:grid-cols-[320px_minmax(0,1fr)] gap-4">
+            <div className={`${card} p-3`}>
+              <div className="px-2 py-2 text-xs font-semibold text-muted uppercase tracking-wider">Onboarded schools</div>
+              <div className="space-y-2 max-h-[45vh] lg:max-h-[70vh] overflow-auto pr-1">
+                {groups.map((g: any) => {
+                  const id = String(g?.client?.id || '');
+                  const active = id === (selected?.client?.id || '');
+                  return (
+                    <button key={id} onClick={() => setSelectedId(id)} className={`w-full text-left p-3 rounded-xl border transition-colors ${active ? 'bg-violet-500/10 border-violet-500/25' : 'bg-white/[0.02] border-white/[0.06] hover:bg-white/[0.04]'}`}>
+                      <div className="flex items-center gap-3">
+                        {g?.client?.logo ? <img src={g.client.logo} alt="" className="w-9 h-9 rounded-lg object-cover bg-white/5" /> : <div className="w-9 h-9 rounded-lg bg-violet-500/10 flex items-center justify-center text-violet-300 text-xs font-bold">{String(g?.client?.schoolName || 'S').slice(0, 1)}</div>}
+                        <div className="min-w-0">
+                          <div className="text-sm font-medium truncate">{g?.client?.schoolName || 'Unnamed school'}</div>
+                          <div className="text-[11px] text-faint truncate">{g?.client?.email || 'No email'}</div>
+                        </div>
+                      </div>
+                    </button>
+                  );
+                })}
+                {!groups.length && <div className="p-4 text-sm text-muted">No schools have signed up yet.</div>}
               </div>
             </div>
-            <div className="card p-6">
-              <div className="flex items-center justify-between gap-2 mb-4">
-                <h2 className="font-semibold flex items-center gap-2"><KeyRound className="w-4 h-4 text-violet-300" /> Result PIN sales</h2>
-                <button onClick={() => selectTab('pins')} className="text-xs text-violet-300">Manage inventory</button>
-              </div>
-              {mpOverview ? (
+
+            <div className="space-y-4 min-w-0">
+              {!selected ? <div className={`${card} p-4 sm:p-6 text-sm text-muted`}>Select a school.</div> : (
                 <>
-                  <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-5">
-                    <Stat label="PIN revenue" value={money(mpOverview.pinRevenue || 0)} />
-                    <Stat label="PINs sold" value={mpOverview.pinsSold || 0} />
-                    <Stat label="Available PINs" value={mpOverview.availablePins || 0} />
-                    <Stat label="Pending orders" value={mpOverview.pendingOrders || 0} />
+                  <div className={`${card} p-4 sm:p-5`}>
+                    <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+                      <div className="flex items-center gap-3 sm:gap-4 min-w-0">
+                        {selected.client?.logo ? <img src={selected.client.logo} alt="" className="w-14 h-14 rounded-xl object-cover bg-white/5" /> : <div className="w-14 h-14 rounded-xl bg-violet-500/10 flex items-center justify-center text-violet-300 font-bold">{String(selected.client?.schoolName || 'S').slice(0, 1)}</div>}
+                        <div>
+                          <h2 className="text-lg font-semibold break-words">{selected.client?.schoolName}</h2>
+                          <p className="text-sm text-muted">{selected.client?.contactName || 'No contact name'} · {selected.client?.email}</p>
+                          <p className="text-xs text-faint mt-1">Joined {dateLabel(selected.client?.createdAt)} · Stage: {stageLabel(selected.project?.stage || 'agreement')}</p>
+                          {selected.client?.logo && <a href={selected.client.logo} download={`${String(selected.client?.schoolName || 'school').replace(/[^a-z0-9]+/gi,'-').toLowerCase()}-logo`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 mt-2 text-xs text-violet-200 hover:text-violet-100"><Download className="w-3.5 h-3.5" />Download logo</a>}
+                        </div>
+                      </div>
+                      <div className="text-xs text-muted bg-white/[0.03] border border-white/[0.06] rounded-xl px-3 py-2 w-full sm:w-auto">
+                        <div><span className="text-faint">School ID:</span> <span className="font-mono">{selected.client?.id || '—'}</span></div>
+                        <div className="mt-1"><span className="text-faint">Project:</span> {selected.project?.reference || '—'}</div>
+                      </div>
+                    </div>
                   </div>
-                  <div className="grid md:grid-cols-2 gap-5">
-                    <div>
-                      <h3 className="text-xs font-semibold text-faint uppercase tracking-wider mb-2">Sales by product</h3>
-                      {Object.entries(mpOverview.salesByProduct || {}).length === 0 ? <p className="text-sm text-faint">No sales yet</p> :
-                        Object.entries(mpOverview.salesByProduct || {}).map(([name, amount]) => (
-                          <div key={name} className="flex justify-between py-1.5 border-b border-white/[0.04] text-xs"><span className="text-muted">{name}</span><span>{money(Number(amount))}</span></div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div className={`${card} p-4 sm:p-5`}>
+                      <h3 className="font-semibold mb-3">School profile</h3>
+                      <div className="space-y-1 text-sm min-w-0">
+                        {[
+                          ['School name', selected.client?.schoolName],
+                          ['Contact person', selected.client?.contactName],
+                          ['Email', selected.client?.email],
+                          ['Phone', selected.client?.phone || ''],
+                          ['Reference', selected.client?.reference || ''],
+                          ['Application ID', selected.client?.applicationId || ''],
+                          ['School ID', selected.client?.id || ''],
+                        ].map(([k, v]) => (
+                          <div key={String(k)} className="flex justify-between items-start gap-3 border-b border-white/[0.05] py-2 last:border-0">
+                            <span className="text-faint shrink-0">{k}</span>
+                            <span className="inline-flex items-start gap-2 min-w-0">
+                              <span className="text-right break-all">{String(v || '—')}</span>
+                              {v ? <button type="button" onClick={(e) => copy(String(v), String(k), e)} className="shrink-0 p-1 rounded hover:bg-white/[0.08] text-muted hover:text-white" title={`Copy ${k}`}><Copy className="w-3.5 h-3.5" /></button> : null}
+                            </span>
+                          </div>
                         ))}
+                      </div>
                     </div>
-                    <div>
-                      <h3 className="text-xs font-semibold text-faint uppercase tracking-wider mb-2">Sales by school</h3>
-                      {Object.entries(mpOverview.salesBySchool || {}).length === 0 ? <p className="text-sm text-faint">No school purchases yet</p> :
-                        Object.entries(mpOverview.salesBySchool || {}).map(([name, amount]) => (
-                          <div key={name} className="flex justify-between py-1.5 border-b border-white/[0.04] text-xs"><span className="text-muted">{name}</span><span>{money(Number(amount))}</span></div>
-                        ))}
+
+                    <div className={`${card} p-4 sm:p-5`}>
+                      <h3 className="font-semibold mb-3 flex items-center gap-2"><Wifi className="w-4 h-4 text-violet-300" />Website connectivity</h3>
+                      <p className="text-sm text-muted mb-3">Connect this school and manage its API key for PIN/result integration. “API key generated” only means credentials exist; “Live connection” turns connected after the school website makes a real API request.</p>
+                      <div className="text-sm space-y-2 mb-4">
+                        <div className="flex justify-between gap-4"><span className="text-faint">Setup</span><span className={selectedClient?.marketplaceIntegrationId ? 'text-emerald-300' : 'text-amber-300'}>{selectedClient?.marketplaceIntegrationId ? 'API key generated' : 'Not connected'}</span></div>
+                        <div className="flex justify-between gap-4"><span className="text-faint">Live connection</span><span className={selectedIntegration?.lastConnectedAt ? 'text-emerald-300' : 'text-amber-300'}>{selectedIntegration?.lastConnectedAt ? `Connected (${dateLabel(selectedIntegration.lastConnectedAt)})` : 'Not connected yet'}</span></div>
+                        <div className="flex justify-between gap-4 items-center">
+                          <span className="text-faint">Integration ID</span>
+                          <span className="inline-flex items-center gap-2 min-w-0">
+                            <span className="font-mono text-xs break-all">{selectedClient?.marketplaceIntegrationId || '-'}</span>
+                            {selectedClient?.marketplaceIntegrationId && <button type="button" onClick={(e) => copy(String(selectedClient.marketplaceIntegrationId), 'School ID', e)} className="shrink-0 p-1 rounded hover:bg-white/[0.08] text-muted hover:text-white" title="Copy School ID"><Copy className="w-3.5 h-3.5" /></button>}
+                          </span>
+                        </div>
+                      </div>
+
+                      {!selectedClient?.marketplaceIntegrationId ? (
+                        <button disabled={busy === `connect-${selected.client.id}`} onClick={() => connectSchool(selected.client.id)} className={`${btn} bg-violet-500/15 text-violet-200 hover:bg-violet-500/25`}>{busy === `connect-${selected.client.id}` ? 'Connecting...' : 'Connect school & generate API key'}</button>
+                      ) : (
+                        <div className="space-y-3">
+                          <div className="rounded-xl border border-white/[0.08] bg-white/[0.02] p-3">
+                            <div className="flex items-center justify-between gap-3">
+                              <div className="text-xs text-faint uppercase tracking-wider">API key</div>
+                              <button onClick={() => { const id = String(selected.client.id); if (visibleKeys[id]) { setVisibleKeys((p) => ({ ...p, [id]: false })); setRevealedKey((r) => (r?.clientId === id ? null : r)); return; } requestRevealKey(id, String(selectedClient.marketplaceIntegrationId)); }} className="text-xs text-violet-200 hover:text-violet-100 inline-flex items-center gap-1">
+                                {visibleKeys[String(selected.client.id)] ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                                {visibleKeys[String(selected.client.id)] ? 'Hide' : 'View'}
+                              </button>
+                            </div>
+                            <div className="mt-2 flex items-start gap-2">
+                              <div className="font-mono text-xs break-all text-white/90 flex-1">
+                                {visibleKeys[String(selected.client.id)] && revealedKey?.clientId === selected.client.id && revealedKey ? revealedKey.value : (selectedIntegration?.hasApiKey ? '••••••••••••••••••••••••••••••••' : 'No key on record. Rotate/regenerate to create one.')}
+                              </div>
+                              {visibleKeys[String(selected.client.id)] && revealedKey?.clientId === selected.client.id && revealedKey && (
+                                <button type="button" onClick={(e) => copy(revealedKey.value, 'API key', e)} className="shrink-0 p-1.5 rounded hover:bg-white/[0.08] text-muted hover:text-white" title="Copy API key"><Copy className="w-3.5 h-3.5" /></button>
+                              )}
+                            </div>
+                          </div>
+
+                          {keyPrompt?.clientId === selected.client.id && (
+                            <form onSubmit={confirmKeyPassword} className="rounded-xl border border-violet-500/20 bg-violet-500/5 p-3 space-y-2">
+                              <div className="text-sm font-medium">Admin password required</div>
+                              <p className="text-xs text-muted">{keyPrompt?.action === 'rotate' ? 'Enter admin password to rotate/regenerate this API key. The old key will stop working.' : 'Enter admin password to view this API key.'}</p>
+                              <input type="password" className={input} value={keyPassword} onChange={(e) => setKeyPassword(e.target.value)} placeholder="Admin password" autoFocus />
+                              {error && <div className="text-xs text-red-300">{error}</div>}
+                              <div className="flex gap-2">
+                                <button disabled={busy === 'key-action' || !keyPassword} className={`${btn} bg-violet-500/15 text-violet-200 hover:bg-violet-500/25`}>{busy === 'key-action' ? 'Verifying...' : (keyPrompt?.action === 'rotate' ? 'Verify & rotate key' : 'Verify & show key')}</button>
+                                <button type="button" onClick={() => { setKeyPrompt(null); setKeyPassword(''); }} className={`${btn} bg-white/[0.06] text-white hover:bg-white/[0.1]`}>Cancel</button>
+                              </div>
+                            </form>
+                          )}
+
+                          <div className="flex flex-wrap gap-2 overflow-x-auto pb-1">
+                            <button disabled={busy === 'key-action'} onClick={() => requestRotateKey(String(selected.client.id), String(selectedClient.marketplaceIntegrationId))} className={`${btn} bg-white/[0.06] text-white hover:bg-white/[0.1]`}>Rotate / regenerate key</button>
+                          </div>
+                          <p className="text-[11px] text-faint">Keys are hidden by default. Viewing/rotating needs admin password. Older keys not stored in plain form must be rotated once.</p>
+                      <div className="rounded-xl border border-white/[0.08] bg-black/20 p-3">
+                        <div className="flex items-center justify-between gap-2 mb-2">
+                          <div className="text-xs text-faint uppercase tracking-wider">School website .env (only 3 keys)</div>
+                          <button type="button" onClick={(e) => { const same = revealedKey && revealedKey.clientId===selected.client.id; const apiKeyVal = same ? revealedKey.value : '<paste-api-key>'; const ds = same && revealedKey.deliverySecret ? revealedKey.deliverySecret : '<delivery-secret>'; copy(`GTECH_MARKETPLACE_API_KEY=${apiKeyVal}\nGTECH_SCHOOL_ID=${selectedClient.marketplaceIntegrationId || ''}\nGTECH_DELIVERY_SECRET=${ds}`, 'keys', e); }} className="text-xs text-violet-200 hover:text-violet-100 inline-flex items-center gap-1"><Copy className="w-3.5 h-3.5" />Copy keys</button>
+                        </div>
+                        <pre className="text-[11px] leading-5 whitespace-pre-wrap break-all text-white/80 font-mono">{`GTECH_MARKETPLACE_API_KEY=${visibleKeys[String(selected.client.id)] && revealedKey?.clientId === selected.client.id && revealedKey ? revealedKey.value : '<view/copy API key first>'}
+GTECH_SCHOOL_ID=${selectedClient.marketplaceIntegrationId || ''}
+GTECH_DELIVERY_SECRET=${revealedKey?.clientId===selected.client.id && revealedKey?.deliverySecret ? revealedKey.deliverySecret : '<delivery-secret>'}`}</pre>
+                        <p className="text-[11px] text-faint mt-2">Only these 3 values are needed. Gtech URL is already built into the school system.</p>
+                      </div>
+                        </div>
+                      )}
                     </div>
+                  </div>
+
+                  <div className={`${card} p-4 sm:p-5`}>
+                    <div className="flex items-start justify-between gap-3 mb-3">
+                      <div>
+                        <h3 className="font-semibold">Onboarding details</h3>
+                        <p className="text-xs text-muted mt-1">Full form submissions from the school owner. Use copy icons to move details into the website build.</p>
+                      </div>
+                      {selected.onboarding?.length ? <button type="button" onClick={(e) => copy(JSON.stringify(selected.onboarding.map((i:any)=>({section:i.section,status:i.status,data:Object.fromEntries(Object.entries(i.data||{}).filter(([k,v])=>{const key=String(k).toLowerCase(); if(key==='logo'||key==='schoollogo'||key==='logo_url'||key==='logourl') return false; if(typeof v==='string' && v.startsWith('data:image/')) return false; return v!==''&&v!==null&&v!==undefined&&!(Array.isArray(v)&&v.length===0);} ))})), null, 2), 'All onboarding details', e)} className={`${btn} bg-white/[0.06] text-white hover:bg-white/[0.1]`}><Copy className="w-3.5 h-3.5 inline mr-1" />Copy all</button> : null}
+                    </div>
+                    {selected.onboarding?.length ? (
+                      <div className="space-y-4">
+                        {selected.onboarding.map((item: any) => {
+                          const entries = Object.entries(item.data || {}).filter(([k, v]) => {
+                            if (v === '' || v === null || v === undefined || (Array.isArray(v) && v.length === 0)) return false;
+                            const key = String(k).toLowerCase();
+                            if (key === 'logo' || key === 'schoollogo' || key === 'logo_url' || key === 'logourl') return false;
+                            if (typeof v === 'string' && v.startsWith('data:image/')) return false;
+                            return true;
+                          });
+                          return (
+                          <div key={item.id || item.section} className="rounded-xl border border-white/[0.06] bg-white/[0.02] p-4">
+                            <div className="flex items-center justify-between gap-2 mb-3">
+                              <div>
+                                <div className="text-sm font-medium capitalize">{String(item.section || 'section').replace(/_/g, ' ')}</div>
+                                <div className="text-[11px] text-faint mt-0.5">Updated {dateLabel(item.updatedAt || item.createdAt)}</div>
+                              </div>
+                              <div className="flex items-center gap-2">
+                                <span className="text-[10px] px-2 py-1 rounded-full bg-white/[0.06] text-muted">{item.status || 'draft'}</span>
+                                <button type="button" onClick={(e) => copy(entries.map(([k,v]) => `${k.replace(/([A-Z])/g,' $1').replace(/_/g,' ').trim()}: ${Array.isArray(v)?v.join(', '): typeof v==='object'?JSON.stringify(v):String(v)}`).join('\n'), String(item.section || 'Section'), e)} className="p-1.5 rounded hover:bg-white/[0.08] text-muted hover:text-white" title="Copy section"><Copy className="w-3.5 h-3.5" /></button>
+                              </div>
+                            </div>
+                            <div className="grid md:grid-cols-2 gap-x-6 gap-y-2 text-xs">
+                              {entries.map(([k, v]) => {
+                                const label = k.replace(/([A-Z])/g, ' $1').replace(/_/g, ' ').trim();
+                                const value = Array.isArray(v) ? v.join(', ') : typeof v === 'object' ? JSON.stringify(v, null, 2) : String(v);
+                                const isLong = value.length > 80 || String(k).toLowerCase().includes('color') === false && (value.includes('\n') || value.length > 120);
+                                return (
+                                  <div key={k} className={`flex items-start justify-between gap-3 border-b border-white/[0.04] py-2 ${isLong ? 'md:col-span-2' : ''}`}>
+                                    <span className="text-faint capitalize shrink-0">{label}</span>
+                                    <span className="inline-flex items-start gap-2 min-w-0">
+                                      <span className="text-right text-white/85 break-words whitespace-pre-wrap">{value}</span>
+                                      <button type="button" onClick={(e) => copy(value, label, e)} className="shrink-0 p-1 rounded hover:bg-white/[0.08] text-muted hover:text-white" title={`Copy ${label}`}><Copy className="w-3.5 h-3.5" /></button>
+                                    </span>
+                                  </div>
+                                );
+                              })}
+                              {!entries.length && <div className="text-muted md:col-span-2">No data submitted.</div>}
+                            </div>
+                          </div>
+                        );})}
+                      </div>
+                    ) : <p className="text-sm text-muted">No onboarding submissions yet.</p>}
                   </div>
                 </>
-              ) : <p className="text-sm text-muted">Marketplace data unavailable.</p>}
-            </div>
-          </div>
-        )}
-
-        {tab === 'applications' && (
-          <div className="grid lg:grid-cols-2 gap-6">
-            <div className="card p-5">
-              <h2 className="font-semibold mb-4">All applications</h2>
-              <div className="space-y-2 max-h-[70vh] overflow-y-auto">
-                {applications.map((app: any) => (
-                  <button key={app.id} onClick={() => openApplication(app.id)} className={`w-full p-3 rounded-lg text-left border ${detail?.application?.id === app.id ? 'border-violet-500/40 bg-violet-500/10' : 'border-white/[0.06] bg-surface/40 hover:bg-surface'}`}>
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-sm font-medium">{app.school.name}</span>
-                      <StatusBadge status={app.status} />
-                    </div>
-                    <div className="text-[11px] text-faint mt-1">{app.reference} · {dateLabel(app.createdAt)}</div>
-                  </button>
-                ))}
-                {!applications.length && <p className="text-sm text-muted">No applications found.</p>}
-              </div>
-            </div>
-            <div className="card p-5">
-              {!detail?.application ? (
-                <p className="text-sm text-muted">Select an application to review it.</p>
-              ) : (
-                <div className="space-y-5">
-                  <div>
-                    <div className="flex items-center justify-between gap-3 mb-2">
-                      <h2 className="font-semibold">{detail.application.school.name}</h2>
-                      <StatusBadge status={detail.application.status} />
-                    </div>
-                    <p className="text-xs text-muted">{detail.application.reference} · {detail.application.applicant.fullName} · {detail.application.applicant.email}</p>
-                  </div>
-                  <div className="grid sm:grid-cols-2 gap-3 text-xs">
-                    <div className="p-3 rounded-lg bg-surface/60"><div className="text-faint mb-1">School email</div>{detail.application.school.email}</div>
-                    <div className="p-3 rounded-lg bg-surface/60"><div className="text-faint mb-1">Location</div>{detail.application.school.lga}, {detail.application.school.state}</div>
-                    <div className="p-3 rounded-lg bg-surface/60"><div className="text-faint mb-1">Students</div>{detail.application.profile.studentCount || 'Not provided'}</div>
-                    <div className="p-3 rounded-lg bg-surface/60"><div className="text-faint mb-1">Services</div>{detail.application.services.join(', ')}</div>
-                  </div>
-                  <div className="p-3 rounded-lg bg-surface/60 text-xs text-muted"><div className="text-faint mb-1">Challenges</div>{detail.application.profile.challenges}</div>
-                  <div className="flex flex-wrap gap-2">
-                    {['under_review', 'contacted', 'consultation_scheduled', 'proposal_preparation', 'accepted', 'rejected'].map((status) => (
-                      <button key={status} disabled={busy} onClick={() => requestApplicationStatus(status)} className="px-3 py-1.5 rounded-lg border border-white/10 text-[11px] text-muted hover:text-white">
-                        {stageLabel(status)}
-                      </button>
-                    ))}
-                  </div>
-                  {!detail.application.clientId && (
-                    <div className="p-4 rounded-lg border border-violet-500/20 bg-violet-500/5 space-y-3">
-                      <div className="text-xs font-semibold">Convert to client & project</div>
-                      <div className="grid sm:grid-cols-2 gap-2">
-                        <input placeholder="Package name" className="px-3 py-2 rounded-lg bg-surface border border-white/[0.08] text-xs" value={forms.convert.packageName || ''} onChange={(e) => setForms((p: any) => ({ ...p, convert: { ...p.convert, packageName: e.target.value } }))} />
-                        <input placeholder="Project cost (NGN)" type="number" className="px-3 py-2 rounded-lg bg-surface border border-white/[0.08] text-xs" value={forms.convert.cost || ''} onChange={(e) => setForms((p: any) => ({ ...p, convert: { ...p.convert, cost: e.target.value } }))} />
-                      </div>
-                      <button disabled={busy} onClick={() => act(() => adminApi.convertApplication(detail.application.id, forms.convert), 'Client and project created.')} className="btn btn-primary !py-2 !px-4 !text-xs">
-                        Convert application
-                      </button>
-                    </div>
-                  )}
-                  <div className="space-y-2">
-                    <div className="text-xs font-semibold">Activity</div>
-                    {(detail.activity || []).map((item: any) => (
-                      <div key={item.id} className="text-[11px] text-faint">• {item.action} · {dateLabel(item.createdAt)}</div>
-                    ))}
-                  </div>
-                </div>
               )}
-            </div>
-          </div>
-        )}
-
-        {tab === 'clients' && (
-          <div className="card overflow-hidden">
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead className="bg-surface/60 text-faint uppercase tracking-wider">
-                  <tr><th className="p-3">School</th><th className="p-3">School ID</th><th className="p-3">Email</th><th className="p-3">Project</th><th className="p-3">Marketplace</th><th className="p-3">Actions</th></tr>
-                </thead>
-                <tbody>
-                  {clients.map((client: any) => (
-                    <tr key={client.id} className="border-t border-white/[0.06]">
-                      <td className="p-3"><div className="font-medium">{client.schoolName}</div><div className="text-faint mt-0.5">{client.reference}</div></td>
-                      <td className="p-3">
-                        {client.marketplaceIntegrationId ? (
-                          <div className="flex items-center gap-1.5">
-                            <code className="text-[10px] text-violet-300">{client.marketplaceIntegrationId}</code>
-                            <button disabled={busy} onClick={() => copy(client.marketplaceIntegrationId, 'School ID')} className="p-1 rounded bg-white/5 text-muted hover:text-white" title="Copy school ID"><Copy className="w-3 h-3" /></button>
-                          </div>
-                        ) : <span className="text-faint">—</span>}
-                      </td>
-                      <td className="p-3 text-muted">{client.email}</td>
-                      <td className="p-3">{client.project ? <><div>{client.project.reference}</div><StatusBadge status={client.project.stage} /></> : <span className="text-faint">—</span>}</td>
-                      <td className="p-3">{client.marketplace?.active ? <span className="text-emerald-400">Connected</span> : <span className="text-faint">Not connected</span>}</td>
-                      <td className="p-3">
-                        <div className="flex flex-wrap gap-1.5">
-                          {!client.marketplace?.active && <button disabled={busy} onClick={() => act(() => adminApi.connectMarketplace(client.id), 'Marketplace connected. Copy the key now.').then((r) => { if (r?.apiKey) copy(r.apiKey, 'API key'); })} className="px-2 py-1 rounded bg-violet-500/10 text-violet-300 text-[10px]">Connect</button>}
-                          {client.marketplace?.active && <button disabled={busy} onClick={() => act(() => adminApi.issueLaunchToken(client.id, {}), 'Launch token issued.').then((r) => { if (r?.token) copy(r.token, 'Launch token'); })} className="px-2 py-1 rounded bg-emerald-500/10 text-emerald-300 text-[10px]">Launch token</button>}
-                          {client.marketplace?.active && <button disabled={busy} onClick={() => act(() => adminApi.rotateMarketplaceKey(client.id), 'API key rotated.').then((r) => { if (r?.apiKey) copy(r.apiKey, 'API key'); })} className="px-2 py-1 rounded bg-white/5 text-muted text-[10px]">Rotate key</button>}
-                          <button disabled={busy} onClick={() => act(() => adminApi.resetPassword(client.id), 'Password reset.').then((r) => { if (r?.temporaryPassword) copy(r.temporaryPassword, 'Temporary password'); })} className="px-2 py-1 rounded bg-white/5 text-muted text-[10px]">Reset password</button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-              {!clients.length && <p className="p-5 text-sm text-muted">No clients yet. Convert an application first.</p>}
-            </div>
-          </div>
-        )}
-
-        {tab === 'documents' && (
-          <div className="grid lg:grid-cols-2 gap-6">
-            <div className="space-y-6">
-              <div className="card p-5">
-                <h2 className="font-semibold mb-4">Create proposal</h2>
-                <div className="grid gap-2 text-xs">
-                  <select className="px-3 py-2 rounded-lg bg-surface border border-white/[0.08]" value={forms.proposal.applicationId || ''} onChange={(e) => setForms((p: any) => ({ ...p, proposal: { ...p.proposal, applicationId: e.target.value } }))}>
-                    <option value="">Select application</option>
-                    {applications.map((a: any) => <option key={a.id} value={a.id}>{a.school.name} · {a.reference}</option>)}
-                  </select>
-                  <input placeholder="Package name" className="px-3 py-2 rounded-lg bg-surface border border-white/[0.08]" value={forms.proposal.packageName || ''} onChange={(e) => setForms((p: any) => ({ ...p, proposal: { ...p.proposal, packageName: e.target.value } }))} />
-                  <input placeholder="Modules (comma separated)" className="px-3 py-2 rounded-lg bg-surface border border-white/[0.08]" value={forms.proposal.modules || ''} onChange={(e) => setForms((p: any) => ({ ...p, proposal: { ...p.proposal, modules: e.target.value } }))} />
-                  <input placeholder="Amount (NGN)" type="number" className="px-3 py-2 rounded-lg bg-surface border border-white/[0.08]" value={forms.proposal.amount || ''} onChange={(e) => setForms((p: any) => ({ ...p, proposal: { ...p.proposal, amount: e.target.value } }))} />
-                  <input placeholder="Timeline" className="px-3 py-2 rounded-lg bg-surface border border-white/[0.08]" value={forms.proposal.timeline || ''} onChange={(e) => setForms((p: any) => ({ ...p, proposal: { ...p.proposal, timeline: e.target.value } }))} />
-                  <input placeholder="Payment structure" className="px-3 py-2 rounded-lg bg-surface border border-white/[0.08]" value={forms.proposal.paymentStructure || ''} onChange={(e) => setForms((p: any) => ({ ...p, proposal: { ...p.proposal, paymentStructure: e.target.value } }))} />
-                  <button disabled={busy || !forms.proposal.applicationId} onClick={() => act(() => adminApi.createProposal({ ...forms.proposal, modules: String(forms.proposal.modules || '').split(',').map((s: string) => s.trim()).filter(Boolean) }), 'Proposal created.')} className="btn btn-primary !py-2 !text-xs">
-                    <Plus className="w-3 h-3" /> Create proposal
-                  </button>
-                </div>
-              </div>
-              <div className="card p-5">
-                <h2 className="font-semibold mb-4">Create agreement</h2>
-                <div className="grid gap-2 text-xs">
-                  <select className="px-3 py-2 rounded-lg bg-surface border border-white/[0.08]" value={forms.agreement.applicationId || ''} onChange={(e) => setForms((p: any) => ({ ...p, agreement: { ...p.agreement, applicationId: e.target.value } }))}>
-                    <option value="">Select application</option>
-                    {applications.map((a: any) => <option key={a.id} value={a.id}>{a.school.name} · {a.reference}</option>)}
-                  </select>
-                  <textarea placeholder="Project description" rows={2} className="px-3 py-2 rounded-lg bg-surface border border-white/[0.08]" value={forms.agreement.projectDescription || ''} onChange={(e) => setForms((p: any) => ({ ...p, agreement: { ...p.agreement, projectDescription: e.target.value } }))} />
-                  <input placeholder="Amount (NGN)" type="number" className="px-3 py-2 rounded-lg bg-surface border border-white/[0.08]" value={forms.agreement.amount || ''} onChange={(e) => setForms((p: any) => ({ ...p, agreement: { ...p.agreement, amount: e.target.value } }))} />
-                  <input placeholder="Timeline" className="px-3 py-2 rounded-lg bg-surface border border-white/[0.08]" value={forms.agreement.timeline || ''} onChange={(e) => setForms((p: any) => ({ ...p, agreement: { ...p.agreement, timeline: e.target.value } }))} />
-                  <button disabled={busy || !forms.agreement.applicationId} onClick={() => act(() => adminApi.createAgreement(forms.agreement), 'Agreement created.')} className="btn btn-primary !py-2 !text-xs">
-                    <Plus className="w-3 h-3" /> Create agreement
-                  </button>
-                </div>
-              </div>
-            </div>
-            <div className="space-y-6">
-              <div className="card p-5">
-                <h2 className="font-semibold mb-4">Proposals</h2>
-                <div className="space-y-2 max-h-72 overflow-y-auto">
-                  {proposals.map((p: any) => (
-                    <div key={p.id} className="flex items-center justify-between gap-3 p-3 rounded-lg bg-surface/50 text-xs">
-                      <div><div className="font-medium">{p.schoolName}</div><div className="text-faint">{p.reference} · {money(p.amount)}</div></div>
-                      <div className="flex items-center gap-2">
-                        <StatusBadge status={p.status} />
-                        {p.status === 'draft' && <button disabled={busy} onClick={() => act(() => adminApi.sendProposal(p.id), 'Proposal sent.').then((r) => { if (r?.clientUrl) copy(window.location.origin + r.clientUrl, 'Proposal link'); })} className="px-2 py-1 rounded bg-violet-500/10 text-violet-300 text-[10px]"><Send className="w-3 h-3 inline" /> Send</button>}
-                      </div>
-                    </div>
-                  ))}
-                  {!proposals.length && <p className="text-sm text-muted">No proposals yet.</p>}
-                </div>
-              </div>
-              <div className="card p-5">
-                <h2 className="font-semibold mb-4">Agreements</h2>
-                <div className="space-y-2 max-h-72 overflow-y-auto">
-                  {agreements.map((a: any) => (
-                    <div key={a.id} className="flex items-center justify-between gap-3 p-3 rounded-lg bg-surface/50 text-xs">
-                      <div><div className="font-medium">{a.reference}</div><div className="text-faint">{money(a.amount)} · v{a.version}</div></div>
-                      <StatusBadge status={a.status} />
-                    </div>
-                  ))}
-                  {!agreements.length && <p className="text-sm text-muted">No agreements yet.</p>}
-                </div>
-              </div>
-              <div className="card p-5">
-                <h2 className="font-semibold mb-4">Secure files</h2>
-                <div className="grid gap-2 text-xs">
-                  <select className="px-3 py-2 rounded-lg bg-surface border border-white/[0.08]" value={forms.document.projectId || ''} onChange={(e) => setForms((p: any) => ({ ...p, document: { ...p.document, projectId: e.target.value } }))}>
-                    <option value="">Select project</option>
-                    {projects.map((project: any) => <option key={project.id} value={project.id}>{project.schoolName} · {project.reference}</option>)}
-                  </select>
-                  <select className="px-3 py-2 rounded-lg bg-surface border border-white/[0.08]" value={forms.document.category || 'other'} onChange={(e) => setForms((p: any) => ({ ...p, document: { ...p.document, category: e.target.value } }))}>
-                    {['other', 'proposal', 'agreement', 'receipt', 'onboarding', 'project', 'handover'].map((c) => <option key={c} value={c}>{stageLabel(c)}</option>)}
-                  </select>
-                  <label className="flex items-center gap-2 text-muted">
-                    <input type="checkbox" checked={forms.document.clientVisible !== false} onChange={(e) => setForms((p: any) => ({ ...p, document: { ...p.document, clientVisible: e.target.checked } }))} /> Visible to client
-                  </label>
-                  <label className="flex items-center gap-2 w-fit px-3 py-2 rounded-lg bg-violet-500/15 text-violet-300 cursor-pointer">
-                    <Upload className="w-3 h-3" /> Choose file
-                    <input type="file" className="hidden" disabled={busy || !forms.document.projectId} onChange={async (e) => {
-                      const file = e.target.files?.[0];
-                      if (!file || !forms.document.projectId) return;
-                      const dataUrl = await fileToDataUrl(file);
-                      const ok = await act(() => adminApi.uploadDocument({
-                        projectId: forms.document.projectId, title: file.name, fileName: file.name,
-                        mimeType: file.type || 'application/octet-stream', category: forms.document.category || 'other',
-                        clientVisible: forms.document.clientVisible !== false, data: dataUrl,
-                      }), 'Document uploaded.');
-                      if (ok) await load();
-                      e.target.value = '';
-                    }} />
-                  </label>
-                </div>
-                <div className="space-y-2 mt-4 max-h-52 overflow-y-auto">
-                  {documents.map((doc: any) => (
-                    <div key={doc.id} className="flex items-center justify-between gap-3 p-3 rounded-lg bg-surface/50 text-xs">
-                      <div><div className="font-medium">{doc.title}</div><div className="text-faint">{stageLabel(doc.category)} · {doc.clientVisible ? 'Client visible' : 'Internal'} · {dateLabel(doc.createdAt)}</div></div>
-                      {doc.fileId && <button onClick={() => downloadAdminDocument(doc.id, doc.fileName || doc.title).catch((err: any) => setError(err.message))} className="text-violet-300">Download</button>}
-                    </div>
-                  ))}
-                  {!documents.length && <p className="text-muted">No files uploaded yet.</p>}
-                </div>
-              </div>
             </div>
           </div>
         )}
 
         {tab === 'agreements' && (
-          <div className="grid lg:grid-cols-3 gap-6">
-            <div className="card p-5 school-grouped">
-              <div className="flex items-center justify-between gap-2 mb-4">
-                <h2 className="font-semibold">School agreements</h2>
-                <span className="text-[10px] text-faint">{schoolGroups.length} schools</span>
-              </div>
-              <div className="space-y-2 max-h-[70vh] overflow-y-auto">
-                {schoolGroups.map((group: any, index: number) => {
-                  const agreement = group.agreements?.[0];
-                  const schoolName = group.client?.schoolName || group.schoolName || 'School';
+          <div className="grid lg:grid-cols-[320px_minmax(0,1fr)] gap-4">
+            <div className={`${card} p-3`}>
+              <div className="px-2 py-2 text-xs font-semibold text-muted uppercase tracking-wider">School</div>
+              <div className="space-y-2 max-h-[45vh] lg:max-h-[70vh] overflow-auto pr-1">
+                {groups.map((g: any) => {
+                  const id = String(g?.client?.id || '');
+                  const active = id === (selected?.client?.id || '');
+                  const count = agreements.filter((a) => a.clientId === id || a.applicationId === g?.client?.applicationId).length;
                   return (
-                    <div key={groupKey(group) || String(index)} className={`p-3 rounded-lg border ${groupKey(group) === selectedGroupId ? 'border-violet-500/40 bg-violet-500/10' : 'border-white/[0.06] bg-surface/40'}`}>
-                      <div className="flex items-center gap-3">
-                        {group.client?.logo ? (
-                          <img src={group.client.logo} alt="" className="w-9 h-9 rounded-lg object-cover" />
-                        ) : (
-                          <div className="w-9 h-9 rounded-lg bg-violet-500/15 flex items-center justify-center text-xs font-semibold text-violet-300">{schoolName.slice(0, 2).toUpperCase()}</div>
-                        )}
-                        <div className="min-w-0 flex-1">
-                          <div className="text-sm font-medium truncate">{schoolName}</div>
-                          <div className="text-[11px] text-faint truncate">{group.client?.email || 'No email'}</div>
-                        </div>
-                        {agreement && <StatusBadge status={agreement.status} />}
-                      </div>
-                      <div className="text-[10px] text-faint mt-2 truncate">Project: {group.project?.reference || group.client?.reference || '—'}</div>
-                      <button disabled={busy} onClick={() => selectSchoolGroup(group)} className="mt-2 px-2 py-1 rounded bg-violet-500/10 text-violet-300 text-[10px]">Open agreement</button>
-                    </div>
+                    <button key={id} onClick={() => setSelectedId(id)} className={`w-full text-left p-3 rounded-xl border transition-colors ${active ? 'bg-violet-500/10 border-violet-500/25' : 'bg-white/[0.02] border-white/[0.06] hover:bg-white/[0.04]'}`}>
+                      <div className="text-sm font-medium truncate">{g?.client?.schoolName || 'Unnamed school'}</div>
+                      <div className="text-[11px] text-faint mt-1">{count} agreement{count === 1 ? '' : 's'}</div>
+                    </button>
                   );
                 })}
-                {!schoolGroups.length && <p className="text-sm text-muted">No school groups found.</p>}
               </div>
             </div>
-            <div className="lg:col-span-2 space-y-4">
-              <div className="card p-5">
-                {!selectedGroup ? (
-                  <p className="text-sm text-muted">Select a school to open its agreement.</p>
-                ) : (
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div className="flex items-center gap-3">
-                      {selectedGroup.client?.logo ? (
-                        <img src={selectedGroup.client.logo} alt="" className="w-10 h-10 rounded-lg object-cover" />
-                      ) : (
-                        <div className="w-10 h-10 rounded-lg bg-violet-500/15 flex items-center justify-center text-xs font-semibold text-violet-300">{(selectedGroup.client?.schoolName || selectedGroup.schoolName || 'S').slice(0, 2).toUpperCase()}</div>
-                      )}
-                      <div>
-                        <h2 className="font-semibold">{selectedGroup.client?.schoolName || selectedGroup.schoolName || 'School'}</h2>
-                        <p className="text-[11px] text-faint">{selectedGroup.client?.email || 'No email'} · {selectedGroup.project?.reference || selectedGroup.client?.reference || 'No project reference'}</p>
-                      </div>
-                    </div>
-                    {selectedAgreement && <StatusBadge status={selectedAgreement.status} />}
-                  </div>
-                )}
-              </div>
-              <div className="card p-6 sm-agreement-sheet a4-sheet">
-                {!selectedAgreement ? (
-                  <p className="text-sm text-muted">No agreement has been created for this school.</p>
-                ) : (
-                  <div className="space-y-4">
-                    <div className="flex flex-wrap items-center justify-between gap-3 no-print">
-                      <div>
-                        <h3 className="font-semibold">{selectedAgreement.reference || 'School development agreement'}</h3>
-                        <p className="text-[11px] text-faint">Version {selectedAgreement.version || 1} · {stageLabel(selectedAgreement.status)}</p>
-                      </div>
-                      <div className="flex flex-wrap gap-2">
-                        <button disabled={busy} onClick={saveAgreement} className="btn btn-primary !py-2 !px-3 !text-xs">Save agreement</button>
-                        <button onClick={() => window.print()} className="btn btn-outline !py-2 !px-3 !text-xs no-print"><FileText className="w-3 h-3 inline" /> Print</button>
-                      </div>
-                    </div>
-                    <textarea aria-label="Agreement content" rows={18} className="w-full px-4 py-3 rounded-lg bg-surface border border-white/[0.08] text-sm leading-relaxed" value={agreementContent} onChange={(e) => setAgreementDrafts((prev) => ({ ...prev, [selectedAgreementId]: { content: e.target.value, additionalTerms } }))} />
-                    <div className="no-print border-t border-white/[0.06] pt-4 space-y-2">
-                      <label className="block text-xs font-semibold">Additional terms</label>
-                      <textarea rows={4} className="w-full px-3 py-2 rounded-lg bg-surface border border-white/[0.08] text-xs" value={additionalTerms} onChange={(e) => setAgreementDrafts((prev) => ({ ...prev, [selectedAgreementId]: { content: agreementContent, additionalTerms: e.target.value } }))} />
-                      <button disabled={busy} onClick={saveAdditionalTerms} className="btn btn-outline !py-2 !px-3 !text-xs">Save terms</button>
-                    </div>
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
-        )}
 
-        {tab === 'people' && (
-          <div className="grid lg:grid-cols-3 gap-6">
-            <div className="card p-5 school-grouped">
-              <div className="flex items-center justify-between gap-2 mb-4">
-                <h2 className="font-semibold">School clients</h2>
-                <span className="text-[10px] text-faint">{schoolGroups.length} grouped</span>
-              </div>
-              <div className="space-y-2 max-h-[70vh] overflow-y-auto">
-                {schoolGroups.map((group: any, index: number) => (
-                  <button key={groupKey(group) || String(index)} onClick={() => selectSchoolGroup(group)} className={`w-full p-3 rounded-lg text-left border ${groupKey(group) === selectedGroupId ? 'border-violet-500/40 bg-violet-500/10' : 'border-white/[0.06] bg-surface/40 hover:bg-surface'}`}>
-                    <div className="text-sm font-medium">{group.client?.schoolName || group.schoolName || 'School'}</div>
-                    <div className="text-[11px] text-faint mt-0.5">{group.client?.email || 'No email'}</div>
-                    <div className="text-[10px] text-faint mt-1">{group.project?.reference || group.client?.reference || 'No reference'} · {(group.classes || []).length} classes · {(group.submissions || []).length} submissions</div>
-                  </button>
-                ))}
-                {!schoolGroups.length && <p className="text-sm text-muted">No school groups found.</p>}
-              </div>
-            </div>
-            <div className="lg:col-span-2 space-y-6">
-              {!selectedGroup ? (
-                <div className="card p-6 text-sm text-muted">Select a school to review its classes and submissions.</div>
-              ) : (
+            <div className="space-y-4 min-w-0">
+              {!selected ? <div className={`${card} p-4 sm:p-6 text-sm text-muted`}>Select a school.</div> : (
                 <>
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div>
-                      <h2 className="font-semibold">{selectedGroup.client?.schoolName || selectedGroup.schoolName || 'School'}</h2>
-                      <p className="text-[11px] text-faint mt-1">{selectedGroup.client?.email || 'No email'} · {selectedGroup.project?.reference || selectedGroup.client?.reference || 'No project reference'}</p>
+                  <div className={`${card} p-4 sm:p-5`}>
+                    <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+                      <div>
+                        <h2 className="font-semibold">TOS / Agreement for {selected.client?.schoolName}</h2>
+                        <p className="text-sm text-muted mt-1">Current agreement is shown as a document. Create a new version to edit and publish.</p>
+                      </div>
+                      <div className="flex gap-2">
+                        <button disabled={!selectedAgreements[0]} onClick={() => downloadAgreementPdf(selectedAgreements[0], selected.client?.schoolName)} className={`${btn} bg-white/[0.06] text-white hover:bg-white/[0.1]`}>Download PDF</button>
+                        <button disabled={busy === 'new-agreement'} onClick={() => setNewVersionDraft({ open: true, content: String(selectedAgreements[0]?.content || settings?.agreementTemplate || settings?.terms || ''), additionalTerms: String(selectedAgreements[0]?.additionalTerms || '') })} className={`${btn} bg-violet-500/15 text-violet-200 hover:bg-violet-500/25`}><Plus className="w-3.5 h-3.5 inline mr-1" />New version</button>
+                      </div>
                     </div>
-                    <button onClick={() => window.print()} className="btn btn-outline !py-2 !px-3 !text-xs no-print"><FileText className="w-3 h-3 inline" /> Print form</button>
+
+                    {newVersionDraft.open ? (
+                      <div className="mt-4 space-y-3">
+                        <div className="rounded-xl border border-violet-500/20 bg-violet-500/5 px-3 py-2 text-xs text-violet-200">New version draft (editable). Publish to create a new agreement version for this school.</div>
+                        <label className="block"><span className="text-xs text-muted">Agreement content</span><textarea className={`${input} mt-1 min-h-[280px] font-mono text-xs leading-relaxed`} value={newVersionDraft.content} onChange={(e) => setNewVersionDraft((p) => ({ ...p, content: e.target.value }))} /></label>
+                        <label className="block"><span className="text-xs text-muted">Additional terms (optional)</span><textarea className={`${input} mt-1 min-h-[100px]`} value={newVersionDraft.additionalTerms} onChange={(e) => setNewVersionDraft((p) => ({ ...p, additionalTerms: e.target.value }))} /></label>
+                        <div className="flex gap-2">
+                          <button disabled={busy === 'new-agreement'} onClick={publishNewAgreementVersion} className={`${btn} bg-violet-500/15 text-violet-200 hover:bg-violet-500/25`}>{busy === 'new-agreement' ? 'Publishing...' : 'Publish version'}</button>
+                          <button onClick={() => setNewVersionDraft({ open: false, content: '', additionalTerms: '' })} className={`${btn} bg-white/[0.06] text-white hover:bg-white/[0.1]`}>Cancel</button>
+                        </div>
+                      </div>
+                    ) : selectedAgreements[0] ? (
+                      <div className="mt-4 space-y-3">
+                        <div className="text-xs text-faint">Current: <span className="text-white/85">{selectedAgreements[0].reference}</span> · Version {selectedAgreements[0].version} · {stageLabel(selectedAgreements[0].status)} · {dateLabel(selectedAgreements[0].updatedAt || selectedAgreements[0].createdAt)}</div>
+                        <div className="rounded-xl border border-white/[0.08] bg-white text-[#1a1a1a] p-4 sm:p-6 max-h-[520px] overflow-auto">
+                          <div className="text-[11px] uppercase tracking-wider text-gray-500 mb-2">Gtech Global School Management</div>
+                          <h3 className="text-lg font-bold mb-1">School Website and Management System Service Terms</h3>
+                          <p className="text-xs text-gray-500 mb-4">{selected.client?.schoolName} · {selectedAgreements[0].reference} · v{selectedAgreements[0].version}</p>
+                          <pre className="whitespace-pre-wrap font-sans text-[13px] leading-7 m-0">{String(selectedAgreements[0].content || 'No agreement content.')}</pre>
+                          {selectedAgreements[0].additionalTerms ? <div className="mt-4 pt-4 border-t border-gray-200"><div className="text-xs font-semibold text-gray-600 mb-1">Additional terms</div><pre className="whitespace-pre-wrap font-sans text-[13px] leading-7 m-0">{String(selectedAgreements[0].additionalTerms)}</pre></div> : null}
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="mt-4 text-sm text-muted">No agreement record found for this school yet.</div>
+                    )}
                   </div>
-                  <div className="card p-5 a4-sheet space-y-6">
-                    <section>
-                      <div className="flex items-center justify-between gap-2 mb-3">
-                        <h3 className="font-semibold">Classes</h3>
-                        <span className="text-[10px] text-faint">{(selectedGroup.classes || []).length} total</span>
-                      </div>
-                      <div className="grid sm:grid-cols-2 gap-3">
-                        {(selectedGroup.classes || []).map((item: any) => {
-                          const invite = item.inviteUrl || (item.inviteToken ? `${window.location.origin}/school-management/class-invite/${item.inviteToken}` : '');
-                          return (
-                            <div key={item.id} className="p-3 rounded-lg bg-surface/60 text-xs">
-                              <div className="font-medium">{item.name || 'Class'}{item.arm ? ` · ${item.arm}` : ''}</div>
-                              <div className="text-[11px] text-muted mt-1">Arm: {item.arm || '—'}{item.level ? ` · Level: ${item.level}` : ''}</div>
-                              <div className="text-[11px] text-faint mt-1">Head teacher: {item.headTeacherName || '—'}{item.headTeacherEmail ? ` · ${item.headTeacherEmail}` : ''}{item.headTeacherPhone ? ` · ${item.headTeacherPhone}` : ''}</div>
-                              {Array.isArray(item.subjects) && item.subjects.length > 0 && <div className="text-[11px] text-faint mt-1">Subjects: {item.subjects.join(', ')}</div>}
-                              <div className="text-[10px] text-violet-300 break-all mt-2">{invite || 'No invite link'}</div>
-                              {invite && <button onClick={() => copy(invite, 'Invite link')} className="mt-2 px-2 py-1 rounded bg-white/5 text-muted text-[10px]"><Copy className="w-3 h-3 inline" /> Copy link</button>}
-                            </div>
-                          );
-                        })}
-                      </div>
-                      {!(selectedGroup.classes || []).length && <p className="text-sm text-muted">No classes have been created for this school.</p>}
-                    </section>
-                    <section>
-                      <div className="flex items-center justify-between gap-2 mb-3">
-                        <h3 className="font-semibold">Submissions</h3>
-                        <span className="text-[10px] text-faint">{(selectedGroup.submissions || []).length} received</span>
-                      </div>
-                      <div className="space-y-3">
-                        {(selectedGroup.submissions || []).map((submission: any) => (
-                          <div key={submission.id} className="p-3 rounded-lg bg-surface/50">
-                            <div className="text-xs font-medium">{submission.className || 'Class'}{submission.arm ? ` · ${submission.arm}` : ''}</div>
-                            <div className="text-[11px] text-faint mt-0.5">Head teacher: {submission.headTeacher?.fullName || '—'}{submission.headTeacher?.email ? ` · ${submission.headTeacher.email}` : ''}{submission.headTeacher?.phone ? ` · ${submission.headTeacher.phone}` : ''}</div>
-                            <div className="overflow-x-auto mt-3">
-                              <table className="w-full text-left text-[10px]">
-                                <thead className="text-faint uppercase">
-                                  <tr>
-                                    {['Student', 'Class', 'Arm', 'Gender', 'Date of birth', 'Parent', 'Relationship', 'Parent phone', 'Parent email', 'Address'].map((heading) => (
-                                      <th key={heading} className="p-2 border border-white/10 whitespace-nowrap">{heading}</th>
-                                    ))}
-                                  </tr>
-                                </thead>
-                                <tbody>
-                                  {(submission.students || []).map((student: any, studentIndex: number) => {
-                                    const cells = [student.studentName, student.className || submission.className, student.arm, student.gender, student.dateOfBirth, student.parentName, student.relationship, student.parentPhone, student.parentEmail, student.address];
-                                    return (
-                                      <tr key={`${submission.id}-${student.studentName || studentIndex}`}>
-                                        {cells.map((cell: any, cellIndex: number) => <td key={cellIndex} className="p-2 border border-white/10">{cell || '—'}</td>)}
-                                      </tr>
-                                    );
-                                  })}
-                                </tbody>
-                              </table>
-                            </div>
+
+                  <div className={`${card} p-4 sm:p-5`}>
+                    <h3 className="font-semibold mb-3">Version history</h3>
+                    <div className="space-y-2">
+                      {selectedAgreements.map((a: any) => (
+                        <div key={a.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/[0.06] bg-white/[0.02] px-4 py-3">
+                          <div>
+                            <div className="text-sm font-medium">{a.reference} <span className="text-faint font-normal">· v{a.version}</span></div>
+                            <div className="text-[11px] text-faint mt-0.5">{dateLabel(a.createdAt)} {a.acceptance?.at ? `· Accepted ${dateLabel(a.acceptance.at)}` : ''}</div>
                           </div>
-                        ))}
-                      </div>
-                      {!(selectedGroup.submissions || []).length && <p className="text-sm text-muted">No submissions have been received for this school.</p>}
-                    </section>
-                  </div>
-                  <div className="card p-5">
-                    <div className="flex items-center justify-between gap-3 mb-3">
-                      <h3 className="font-semibold">Messages</h3>
-                      <span className="text-[10px] text-faint">{messages.length} in this project</span>
-                    </div>
-                    <div className="space-y-2 max-h-64 overflow-y-auto">
-                      {messages.map((message: any) => (
-                        <div key={message.id} className={`p-3 rounded-lg text-xs ${message.senderRole === 'admin' ? 'bg-violet-500/10' : 'bg-surface/60'}`}>
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <div className="font-medium">{message.senderName || message.senderRole || 'Message'}</div>
-                            <div className="text-[10px] text-faint">{dateLabel(message.createdAt)} · {stageLabel(message.senderRole)}</div>
-                          </div>
-                          <div className="text-muted mt-1 whitespace-pre-wrap">{message.message}</div>
-                          {message.senderRole !== 'admin' && !message.read && (
-                            <button disabled={busy} onClick={() => markMessageRead(message)} className="mt-2 px-2 py-1 rounded bg-white/5 text-violet-300 text-[10px]">Mark read</button>
-                          )}
+                          <span className={`text-[11px] px-2.5 py-1 rounded-full ${a.status === 'accepted' ? 'bg-emerald-500/10 text-emerald-300' : 'bg-amber-500/10 text-amber-300'}`}>{stageLabel(a.status)}</span>
                         </div>
                       ))}
-                      {!messages.length && <p className="text-sm text-muted">No messages for this project yet.</p>}
+                      {!selectedAgreements.length && <p className="text-sm text-muted">No versions yet.</p>}
                     </div>
-                    <div className="flex gap-2 mt-3">
-                      <input className="flex-1 px-3 py-2 rounded-lg bg-surface border border-white/[0.08] text-xs" placeholder="Write a message to the school" value={messageText} onChange={(e) => setMessageText(e.target.value)} />
-                      <button disabled={busy || !messageText.trim() || !selectedProjectId} onClick={sendAdminMessage} className="btn btn-primary !py-2 !px-3 !text-xs"><Send className="w-3 h-3 inline" /> Send</button>
-                    </div>
-                  </div>
-                  <div className="card p-5">
-                    <h3 className="font-semibold mb-3">Telegram settings</h3>
-                    <div className="grid sm:grid-cols-2 gap-3 text-xs">
-                      <input className="px-3 py-2 rounded-lg bg-surface border border-white/[0.08]" placeholder="Telegram chat ID" value={telegramChatId} onChange={(e) => setTelegramDraft({ clientId: selectedClientId, chatId: e.target.value, enabled: telegramEnabled })} />
-                      <label className="flex items-center gap-2 text-muted">
-                        <input type="checkbox" checked={telegramEnabled} onChange={(e) => setTelegramDraft({ clientId: selectedClientId, chatId: telegramChatId, enabled: e.target.checked })} /> Enable Telegram messages
-                      </label>
-                    </div>
-                    <button disabled={busy || !selectedClientId} onClick={saveTelegram} className="btn btn-primary !py-2 !px-3 !text-xs mt-3">Save Telegram settings</button>
                   </div>
                 </>
               )}
             </div>
           </div>
         )}
-
-        {tab === 'projects' && (
-          <div className="space-y-4">
-            {projects.map((project: any) => (
-              <div key={project.id} className="card p-5">
-                <div className="flex flex-wrap items-start justify-between gap-4 mb-4">
-                  <div>
-                    <div className="flex items-center gap-2"><h2 className="font-semibold">{project.schoolName}</h2><StatusBadge status={project.stage} /></div>
-                    <div className="text-[11px] text-faint mt-1">{project.reference} · {money(project.totalPaid)} of {money(project.cost)} paid · {project.progress || 0}% complete</div>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <select className="px-3 py-2 rounded-lg bg-surface border border-white/[0.08] text-xs" value={project.stage} onChange={(e) => act(() => adminApi.updateProject(project.id, { stage: e.target.value }), 'Stage updated.')}>
-                      {['application', 'consultation', 'proposal', 'agreement', 'initial_payment', 'onboarding', 'development', 'testing', 'training', 'deployment', 'handover', 'completed'].map((s) => <option key={s} value={s}>{stageLabel(s)}</option>)}
-                    </select>
-                    <button onClick={async () => { const r = await act(() => adminApi.project(project.id), ''); if (r) setDetail(r); }} className="btn btn-outline !py-2 !px-3 !text-xs">Open</button>
-                  </div>
-                </div>
-                <div className="h-1.5 rounded-full bg-white/[0.06] overflow-hidden">
-                  <div className="h-full bg-violet-500" style={{ width: `${project.progress || 0}%` }} />
-                </div>
-              </div>
-            ))}
-            {!projects.length && <div className="card p-6 text-sm text-muted">No projects yet.</div>}
-            {detail?.project && (
-              <div className="card p-5">
-                <h2 className="font-semibold mb-4">{detail.project.reference} milestones</h2>
-                <div className="space-y-2">
-                  {(detail.milestones || []).map((m: any) => (
-                    <div key={m.id} className="flex items-center justify-between gap-3 p-3 rounded-lg bg-surface/50 text-xs">
-                      <div><div className="font-medium">{m.title}</div><div className="text-faint">{m.weight}% · {stageLabel(m.status)}</div></div>
-                      <select className="px-2 py-1 rounded bg-surface border border-white/[0.08] text-xs" value={m.status} onChange={(e) => act(() => adminApi.updateMilestone(m.id, { status: e.target.value }), 'Milestone updated.')}>
-                        {['pending', 'in_progress', 'completed', 'blocked'].map((s) => <option key={s} value={s}>{stageLabel(s)}</option>)}
-                      </select>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
-        )}
-
-        {tab === 'operations' && (
-          <div className="grid lg:grid-cols-2 gap-6">
-            <div className="card p-5">
-              <h2 className="font-semibold mb-4">Payments</h2>
-              <div className="space-y-2 max-h-[50vh] overflow-y-auto">
-                {payments.map((p: any) => (
-                  <div key={p.id} className="flex items-center justify-between gap-3 p-3 rounded-lg bg-surface/50 text-xs">
-                    <div><div className="font-medium">{p.reference}</div><div className="text-faint">{stageLabel(p.type)} · {dateLabel(p.createdAt)}</div></div>
-                    <div className="text-right"><div>{money(p.amount)}</div><StatusBadge status={p.status} /></div>
-                  </div>
-                ))}
-                {!payments.length && <p className="text-sm text-muted">No payments yet.</p>}
-              </div>
-            </div>
-            <div className="space-y-6">
-              <div className="card p-5">
-                <h2 className="font-semibold mb-4">Issues</h2>
-                <div className="space-y-2 max-h-64 overflow-y-auto">
-                  {issues.map((issue: any) => (
-                    <div key={issue.id} className="p-3 rounded-lg bg-surface/50 text-xs">
-                      <div className="flex items-center justify-between gap-2"><span className="font-medium">{issue.title}</span><StatusBadge status={issue.status} /></div>
-                      <select className="mt-2 px-2 py-1 rounded bg-surface border border-white/[0.08] text-xs" value={issue.status} onChange={(e) => act(() => adminApi.updateIssue(issue.id, { status: e.target.value }), 'Issue updated.')}>
-                        {['submitted', 'under_review', 'in_progress', 'resolved', 'awaiting_client', 'closed'].map((s) => <option key={s} value={s}>{stageLabel(s)}</option>)}
-                      </select>
-                    </div>
-                  ))}
-                  {!issues.length && <p className="text-sm text-muted">No issues reported.</p>}
-                </div>
-              </div>
-              <div className="card p-5">
-                <h2 className="font-semibold mb-4">Schedule training</h2>
-                <div className="grid gap-2 text-xs">
-                  <select className="px-3 py-2 rounded-lg bg-surface border border-white/[0.08]" value={forms.training.projectId || ''} onChange={(e) => setForms((p: any) => ({ ...p, training: { ...p.training, projectId: e.target.value } }))}>
-                    <option value="">Select project</option>
-                    {projects.map((p: any) => <option key={p.id} value={p.id}>{p.schoolName}</option>)}
-                  </select>
-                  <input placeholder="Title" className="px-3 py-2 rounded-lg bg-surface border border-white/[0.08]" value={forms.training.title || ''} onChange={(e) => setForms((p: any) => ({ ...p, training: { ...p.training, title: e.target.value } }))} />
-                  <input placeholder="Date" type="date" className="px-3 py-2 rounded-lg bg-surface border border-white/[0.08]" value={forms.training.date || ''} onChange={(e) => setForms((p: any) => ({ ...p, training: { ...p.training, date: e.target.value } }))} />
-                  <input placeholder="Time or link" className="px-3 py-2 rounded-lg bg-surface border border-white/[0.08]" value={forms.training.linkOrVenue || ''} onChange={(e) => setForms((p: any) => ({ ...p, training: { ...p.training, linkOrVenue: e.target.value } }))} />
-                  <button disabled={busy || !forms.training.projectId} onClick={() => act(() => adminApi.createTraining({ ...forms.training, time: forms.training.time || '', method: forms.training.method || 'online', targetStaff: forms.training.targetStaff || '' }), 'Training scheduled.')} className="btn btn-primary !py-2 !text-xs"><Rocket className="w-3 h-3" /> Schedule</button>
-                </div>
-              </div>
-              <div className="card p-5">
-                <h2 className="font-semibold mb-4">Prepare handover</h2>
-                <div className="grid gap-2 text-xs">
-                  <select className="px-3 py-2 rounded-lg bg-surface border border-white/[0.08]" value={forms.handover.projectId || ''} onChange={(e) => setForms((p: any) => ({ ...p, handover: { ...p.handover, projectId: e.target.value } }))}>
-                    <option value="">Select project</option>
-                    {projects.map((p: any) => <option key={p.id} value={p.id}>{p.schoolName}</option>)}
-                  </select>
-                  <input placeholder="Document title" className="px-3 py-2 rounded-lg bg-surface border border-white/[0.08]" value={forms.handover.title || ''} onChange={(e) => setForms((p: any) => ({ ...p, handover: { ...p.handover, title: e.target.value } }))} />
-                  <input placeholder="Document URL" className="px-3 py-2 rounded-lg bg-surface border border-white/[0.08]" value={forms.handover.url || ''} onChange={(e) => setForms((p: any) => ({ ...p, handover: { ...p.handover, url: e.target.value } }))} />
-                  <button disabled={busy || !forms.handover.projectId} onClick={() => act(() => adminApi.createHandover({ projectId: forms.handover.projectId, documents: [{ title: forms.handover.title || 'Handover document', url: forms.handover.url }] }), 'Handover prepared.')} className="btn btn-primary !py-2 !text-xs"><KeyRound className="w-3 h-3" /> Prepare</button>
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {tab === 'products' && (
-          <div className="space-y-5">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h2 className="font-semibold">PIN products ({mpProducts.length})</h2>
-                <p className="text-xs text-muted mt-1">Result-checking PIN packs that schools buy from Gtech.</p>
-              </div>
-              <button onClick={() => setShowProductForm((v) => !v)} className="btn btn-primary !py-2 !px-4"><Plus className="w-4 h-4" /> Add product</button>
-            </div>
-            {showProductForm && (
-              <div className="card p-5 grid md:grid-cols-2 gap-3">
-                {([
-                  ['name', 'Name'], ['slug', 'Slug'], ['description', 'Description'],
-                  ['price', 'Price (NGN)'], ['minQty', 'Min qty'], ['maxQty', 'Max qty'],
-                  ['usageLimit', 'Usage limit'], ['session', 'Session'],
-                ] as const).map(([key, label]) => (
-                  <input key={key} className="px-3 py-2 rounded-lg bg-surface border border-white/[0.08] text-xs" placeholder={label}
-                    value={(productForm as any)[key]} onChange={(e) => setProductForm({ ...productForm, [key]: e.target.value })} />
-                ))}
-                <label className="md:col-span-2 flex items-center gap-2 text-xs text-muted">
-                  <input type="checkbox" checked={schoolOnly} onChange={(e) => setSchoolOnly(e.target.checked)} />
-                  School-only PIN pack (hidden from parent storefront)
-                </label>
-                <button disabled={busy} onClick={createProduct} className="btn btn-primary !py-2 !text-xs md:col-span-2">Create product</button>
-              </div>
-            )}
-            <div className="card overflow-hidden">
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
-                  <thead className="bg-surface/60 text-faint uppercase tracking-wider"><tr><th className="p-3">Product</th><th className="p-3">Type</th><th className="p-3">Price</th><th className="p-3">Limits</th><th className="p-3">Status</th></tr></thead>
-                  <tbody>
-                    {mpProducts.map((p: any) => (
-                      <tr key={p.id} className="border-t border-white/[0.06]">
-                        <td className="p-3 font-medium">{p.name}</td>
-                        <td className="p-3 text-muted">{String(p.type || '').replace('DIGITAL_', '')}</td>
-                        <td className="p-3">{money(p.price)}</td>
-                        <td className="p-3 text-muted">{p.minQty}–{p.maxQty}</td>
-                        <td className="p-3"><span className={`text-[10px] px-2 py-1 rounded-full ${p.available ? 'bg-emerald-500/10 text-emerald-400' : 'bg-red-500/10 text-red-400'}`}>{p.available ? 'Active' : 'Inactive'}</span></td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-                {!mpProducts.length && <p className="p-5 text-sm text-muted">No products yet.</p>}
-              </div>
-            </div>
-          </div>
-        )}
-
         {tab === 'pins' && (
-          <div className="space-y-5">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h2 className="font-semibold">PIN inventory</h2>
-                <p className="text-xs text-muted mt-1">Generate, monitor and revoke result-checking PINs.</p>
-              </div>
-              <button onClick={() => setShowBatchForm((v) => !v)} className="btn btn-primary !py-2 !px-4"><Plus className="w-4 h-4" /> Generate batch</button>
-            </div>
-            {showBatchForm && (
-              <div className="card p-5 grid md:grid-cols-2 gap-3">
-                {([
-                  ['name', 'Batch name'], ['count', 'Count'], ['session', 'Session'],
-                  ['usageLimit', 'Usage limit per PIN'], ['validityDays', 'Validity days'],
-                ] as const).map(([key, label]) => (
-                  <input key={key} className="px-3 py-2 rounded-lg bg-surface border border-white/[0.08] text-xs" placeholder={label}
-                    value={(batchForm as any)[key]} onChange={(e) => setBatchForm({ ...batchForm, [key]: e.target.value })} />
-                ))}
-                <button disabled={busy} onClick={generateBatch} className="btn btn-primary !py-2 !text-xs md:col-span-2">Generate PINs</button>
-              </div>
-            )}
-            <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
-              {['available', 'reserved', 'sold', 'redeemed', 'revoked'].map((s) => (
-                <div key={s} className="card p-4 text-center"><div className="text-2xl font-bold">{mpPins.filter((p: any) => p.status === s).length}</div><div className="text-[11px] text-muted capitalize">{s}</div></div>
+          <div className="space-y-4">
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+              {[['Available', pinStats.available], ['Sold', pinStats.sold], ['Redeemed', pinStats.redeemed], ['Revoked', pinStats.revoked]].map(([label, value]) => (
+                <div key={String(label)} className={`${card} p-4`}>
+                  <div className="text-[11px] uppercase tracking-wider text-faint">{label}</div>
+                  <div className="text-xl sm:text-2xl font-bold mt-1">{value as number}</div>
+                </div>
               ))}
             </div>
-            <div className="card overflow-hidden">
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
-                  <thead className="bg-surface/60 text-faint uppercase tracking-wider"><tr><th className="p-3">PIN</th><th className="p-3">Session</th><th className="p-3">Status</th><th className="p-3">Usage</th><th className="p-3"></th></tr></thead>
-                  <tbody>
-                    {mpPins.slice(0, 100).map((p: any) => (
-                      <tr key={p.id} className="border-t border-white/[0.06]">
-                        <td className="p-3 font-mono">{p.codeLast4}••••</td>
-                        <td className="p-3 text-muted">{p.session || '—'}</td>
-                        <td className="p-3 text-muted">{p.status}</td>
-                        <td className="p-3 text-muted">{p.usedCount}/{p.usageLimit}</td>
-                        <td className="p-3 text-right"><button disabled={busy || p.status === 'revoked'} onClick={() => revokePin(p.id)} className="text-red-400 text-[11px] disabled:opacity-30">Revoke</button></td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-                {!mpPins.length && <p className="p-5 text-sm text-muted">No PINs generated yet.</p>}
-              </div>
-            </div>
-            {mpBatches.length > 0 && (
-              <div className="card p-5">
-                <h3 className="font-semibold mb-3 text-sm">Recent batches</h3>
-                {mpBatches.map((b: any) => (
-                  <div key={b.id} className="flex justify-between py-2 text-xs border-b border-white/[0.04]"><span className="text-muted">{b.name}</span><span>{b.count} PINs · {dateLabel(b.createdAt)}</span></div>
-                ))}
-              </div>
-            )}
-          </div>
-        )}
 
-        {tab === 'orders' && (
-          <div className="space-y-4">
-            <div>
-              <h2 className="font-semibold">PIN orders ({mpOrders.length})</h2>
-              <p className="text-xs text-muted mt-1">Purchases made through the school PIN storefront.</p>
-            </div>
-            <div className="card overflow-hidden">
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
-                  <thead className="bg-surface/60 text-faint uppercase tracking-wider"><tr><th className="p-3">Reference</th><th className="p-3">Customer</th><th className="p-3">School</th><th className="p-3">Amount</th><th className="p-3">Payment</th><th className="p-3">Status</th></tr></thead>
-                  <tbody>
-                    {mpOrders.map((o: any) => (
-                      <tr key={o.id} className="border-t border-white/[0.06]">
-                        <td className="p-3 font-mono">{o.reference}</td>
-                        <td className="p-3 text-muted">{o.customer?.name}<br /><span className="text-faint">{o.customer?.email}</span></td>
-                        <td className="p-3 text-muted">{o.schoolName || 'Direct'}</td>
-                        <td className="p-3">{money(o.total)}</td>
-                        <td className="p-3"><span className={`text-[10px] px-2 py-1 rounded-full ${o.payment?.status === 'success' ? 'bg-emerald-500/10 text-emerald-400' : 'bg-amber-500/10 text-amber-400'}`}>{o.payment?.status}</span></td>
-                        <td className="p-3 text-muted">{o.status}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-                {!mpOrders.length && <p className="p-5 text-sm text-muted">No orders yet.</p>}
-              </div>
-            </div>
-          </div>
-        )}
-
-        {tab === 'settings' && (
-          <div className="grid lg:grid-cols-2 gap-6">
-            <div className="card p-5">
-              <h2 className="font-semibold mb-4">Public content</h2>
-              <div className="grid gap-2 text-xs">
-                <input className="px-3 py-2 rounded-lg bg-surface border border-white/[0.08]" value={forms.settings.contact?.email ?? settings.contact?.email ?? ''} placeholder="Contact email" onChange={(e) => setForms((p: any) => ({ ...p, settings: { ...p.settings, contact: { ...settings.contact, ...p.settings.contact, email: e.target.value } } }))} />
-                <input className="px-3 py-2 rounded-lg bg-surface border border-white/[0.08]" value={forms.settings.contact?.whatsapp ?? settings.contact?.whatsapp ?? ''} placeholder="WhatsApp number" onChange={(e) => setForms((p: any) => ({ ...p, settings: { ...p.settings, contact: { ...settings.contact, ...p.settings.contact, whatsapp: e.target.value } } }))} />
-                <textarea rows={3} className="px-3 py-2 rounded-lg bg-surface border border-white/[0.08]" value={forms.settings.privacyPolicy ?? settings.privacyPolicy ?? ''} placeholder="Privacy policy" onChange={(e) => setForms((p: any) => ({ ...p, settings: { ...p.settings, privacyPolicy: e.target.value } }))} />
-                <textarea rows={3} className="px-3 py-2 rounded-lg bg-surface border border-white/[0.08]" value={forms.settings.terms ?? settings.terms ?? ''} placeholder="Terms" onChange={(e) => setForms((p: any) => ({ ...p, settings: { ...p.settings, terms: e.target.value } }))} />
-                <textarea rows={5} className="px-3 py-2 rounded-lg bg-surface border border-white/[0.08]" value={forms.settings.agreementTemplate ?? settings.agreementTemplate ?? ''} placeholder="School development agreement template" onChange={(e) => setForms((p: any) => ({ ...p, settings: { ...p.settings, agreementTemplate: e.target.value } }))} />
-                <input className="px-3 py-2 rounded-lg bg-surface border border-white/[0.08]" value={forms.settings.telegramBotUsername ?? settings.telegramBotUsername ?? ''} placeholder="Telegram bot username" onChange={(e) => setForms((p: any) => ({ ...p, settings: { ...p.settings, telegramBotUsername: e.target.value } }))} />
-                <div className="pt-3 text-xs font-semibold text-violet-300">Guideline videos</div>
-                {(forms.settings.guidelineVideos ?? settings.guidelineVideos ?? []).map((video: any, index: number) => (
-                  <div key={video.id || index} className="p-3 rounded-lg bg-surface/60 space-y-2">
-                    <div className="grid sm:grid-cols-2 gap-2">
-                      <input className="px-3 py-2 rounded-lg bg-surface border border-white/[0.08]" placeholder="Title" value={video.title || ''} onChange={(e) => setGuidelineValue(index, 'title', e.target.value)} />
-                      <select className="px-3 py-2 rounded-lg bg-surface border border-white/[0.08]" value={video.type || 'file'} onChange={(e) => setGuidelineValue(index, 'type', e.target.value)}>
-                        <option value="file">File</option>
-                        <option value="youtube">YouTube</option>
-                      </select>
-                      <input className="sm:col-span-2 px-3 py-2 rounded-lg bg-surface border border-white/[0.08]" placeholder="Video URL" value={video.url || ''} onChange={(e) => setGuidelineValue(index, 'url', e.target.value)} />
-                      <input className="px-3 py-2 rounded-lg bg-surface border border-white/[0.08]" placeholder="Poster image URL" value={video.posterUrl || ''} onChange={(e) => setGuidelineValue(index, 'posterUrl', e.target.value)} />
-                      <input className="sm:col-span-2 px-3 py-2 rounded-lg bg-surface border border-white/[0.08]" placeholder="Description" value={video.description || ''} onChange={(e) => setGuidelineValue(index, 'description', e.target.value)} />
-                    </div>
-                    <button type="button" onClick={() => removeGuidelineVideo(index)} className="px-2 py-1 rounded bg-white/5 text-muted text-[10px]">Remove</button>
+            <div className="grid lg:grid-cols-[380px_minmax(0,1fr)] gap-4">
+              <div className={`${card} p-4 sm:p-5`}>
+                <h3 className="font-semibold mb-1">Generate PIN batch</h3>
+                <p className="text-sm text-muted mb-4">Create new result-checking PINs. Codes are generated securely and not shown in bulk.</p>
+                <form onSubmit={generatePins} className="space-y-3">
+                  <label className="block"><span className="text-xs text-muted">Batch name</span><input className={`${input} mt-1`} value={batchForm.name} onChange={(e) => setBatchForm((p) => ({ ...p, name: e.target.value }))} placeholder="e.g. 2025/2026 First Term" /></label>
+                  <div className="grid grid-cols-2 gap-3">
+                    <label className="block"><span className="text-xs text-muted">Count</span><input type="number" min={1} max={5000} className={`${input} mt-1`} value={batchForm.count} onChange={(e) => setBatchForm((p) => ({ ...p, count: e.target.value }))} /></label>
+                    <label className="block"><span className="text-xs text-muted">Usage limit</span><input type="number" min={1} className={`${input} mt-1`} value={batchForm.usageLimit} onChange={(e) => setBatchForm((p) => ({ ...p, usageLimit: e.target.value }))} /></label>
                   </div>
-                ))}
-                <button type="button" onClick={addGuidelineVideo} className="w-fit px-3 py-2 rounded-lg bg-violet-500/10 text-violet-300 text-[11px]"><Plus className="w-3 h-3 inline" /> Add guideline video</button>
-                <div className="pt-3 text-xs font-semibold text-violet-300">Onboarding demo video</div>
-                <input className="px-3 py-2 rounded-lg bg-surface border border-white/[0.08]" value={forms.settings.onboardingVideo?.title ?? settings.onboardingVideo?.title ?? ''} placeholder="Video title" onChange={(e) => setVideoValue('title', e.target.value)} />
-                <textarea rows={2} className="px-3 py-2 rounded-lg bg-surface border border-white/[0.08]" value={forms.settings.onboardingVideo?.description ?? settings.onboardingVideo?.description ?? ''} placeholder="Video description" onChange={(e) => setVideoValue('description', e.target.value)} />
-                <input className="px-3 py-2 rounded-lg bg-surface border border-white/[0.08]" value={forms.settings.onboardingVideo?.landscapeUrl ?? settings.onboardingVideo?.landscapeUrl ?? ''} placeholder="Landscape hosted video URL" onChange={(e) => setVideoValue('landscapeUrl', e.target.value)} />
-                <input className="px-3 py-2 rounded-lg bg-surface border border-white/[0.08]" value={forms.settings.onboardingVideo?.portraitUrl ?? settings.onboardingVideo?.portraitUrl ?? ''} placeholder="Portrait hosted video URL" onChange={(e) => setVideoValue('portraitUrl', e.target.value)} />
-                <input className="px-3 py-2 rounded-lg bg-surface border border-white/[0.08]" value={forms.settings.onboardingVideo?.posterUrl ?? settings.onboardingVideo?.posterUrl ?? ''} placeholder="Poster image URL" onChange={(e) => setVideoValue('posterUrl', e.target.value)} />
-                {['1080p', '720p', '480p'].map((quality, index) => (
-                  <input key={quality} className="px-3 py-2 rounded-lg bg-surface border border-white/[0.08]" value={forms.settings.onboardingVideo?.downloads?.find((item: any) => item?.quality === quality)?.url ?? settings.onboardingVideo?.downloads?.find((item: any) => item?.quality === quality)?.url ?? ''} placeholder={`${quality} hosted download URL`} onChange={(e) => setDownloadValue(index, e.target.value)} />
-                ))}
+                  <div className="grid grid-cols-2 gap-3">
+                    <label className="block"><span className="text-xs text-muted">Session (optional)</span><input className={`${input} mt-1`} value={batchForm.session} onChange={(e) => setBatchForm((p) => ({ ...p, session: e.target.value }))} placeholder="2025/2026" /></label>
+                    <label className="block"><span className="text-xs text-muted">Validity days</span><input type="number" min={1} className={`${input} mt-1`} value={batchForm.validityDays} onChange={(e) => setBatchForm((p) => ({ ...p, validityDays: e.target.value }))} placeholder="Optional" /></label>
+                  </div>
+                  <button disabled={busy === 'generate-pins'} className="btn btn-primary w-full">{busy === 'generate-pins' ? 'Generating...' : 'Generate PINs'}</button>
+                </form>
+              </div>
+
+              <div className={`${card} p-5 min-w-0`}>
+                <h3 className="font-semibold mb-3">Recent batches</h3>
+                <div className="space-y-2 max-h-[280px] overflow-auto pr-1">
+                  {batches.map((b: any) => (
+                    <div key={b.id} className="flex items-center justify-between gap-3 rounded-xl border border-white/[0.06] bg-white/[0.02] px-4 py-3">
+                      <div>
+                        <div className="text-sm font-medium">{b.name}</div>
+                        <div className="text-[11px] text-faint mt-0.5">{b.count} PINs · {b.session || 'Any session'} · {dateLabel(b.createdAt)}</div>
+                      </div>
+                      <span className="text-[11px] px-2 py-1 rounded-full bg-white/[0.06] text-muted">{b.usageLimit} uses</span>
+                    </div>
+                  ))}
+                  {!batches.length && <p className="text-sm text-muted">No PIN batches yet.</p>}
+                </div>
               </div>
             </div>
-            <div className="card p-5">
-              <h2 className="font-semibold mb-4">Payment structure</h2>
-              <div className="grid gap-2 text-xs">
-                <input type="number" className="px-3 py-2 rounded-lg bg-surface border border-white/[0.08]" value={forms.settings.depositPercent ?? settings.depositPercent ?? 40} placeholder="Deposit percent" onChange={(e) => setForms((p: any) => ({ ...p, settings: { ...p.settings, depositPercent: e.target.value } }))} />
-                <input type="number" className="px-3 py-2 rounded-lg bg-surface border border-white/[0.08]" value={forms.settings.finalPercent ?? settings.finalPercent ?? 60} placeholder="Final percent" onChange={(e) => setForms((p: any) => ({ ...p, settings: { ...p.settings, finalPercent: e.target.value } }))} />
-                <button disabled={busy} onClick={() => act(() => adminApi.saveSettings({ ...settings, ...forms.settings, depositPercent: Number(forms.settings.depositPercent ?? settings.depositPercent), finalPercent: Number(forms.settings.finalPercent ?? settings.finalPercent) }), 'Settings saved.')} className="btn btn-primary !py-2 !text-xs">Save settings</button>
+
+            <div className={`${card} p-4 sm:p-5`}>
+              <div className="flex items-center justify-between gap-3 mb-3">
+                <div>
+                  <h3 className="font-semibold">PIN inventory</h3>
+                  <p className="text-sm text-muted">Recent PIN records. Codes are masked.</p>
+                </div>
               </div>
-              <div className="mt-6 text-xs text-faint">
-                Paystack secrets are configured server-side only. {settings.paymentSecretsConfigured ? 'A secret key is present.' : 'No Paystack secret key is configured.'}
-              </div>
-            </div>
-            <div className="card p-5">
-              <h2 className="font-semibold mb-3">Marketplace API access</h2>
-              <p className="text-xs text-muted leading-relaxed">
-                School API keys are created and rotated in Gtech Global Admin only. Use Schools →
-                Connect or Rotate key to copy the key into the school's Greatpath backend
-                <code className="text-violet-300"> .env</code> as
-                <code className="text-violet-300"> GTECH_MARKETPLACE_API_KEY</code>. Copy the School ID
-                from the Clients table as <code className="text-violet-300">GTECH_SCHOOL_ID</code>.
-                Never paste keys into a browser-facing page.
-              </p>
-              <div className="mt-4 p-3 rounded-lg bg-surface/50 text-[11px] text-faint leading-relaxed">
-                Use Clients to connect, rotate or revoke a school key. The matching delivery secret
-                belongs in <code className="text-violet-300">GTECH_DELIVERY_SECRET</code> on the
-                school backend.
+              <div className="overflow-auto">
+                <table className="w-full text-sm min-w-[720px]">
+                  <thead>
+                    <tr className="text-left text-[11px] uppercase tracking-wider text-faint border-b border-white/[0.08]">
+                      <th className="py-2 pr-3">PIN</th><th className="py-2 pr-3">Status</th><th className="py-2 pr-3">Session</th><th className="py-2 pr-3">Used</th><th className="py-2 pr-3">Created</th><th className="py-2">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {pins.slice(0, 100).map((p: any) => (
+                      <tr key={p.id} className="border-b border-white/[0.05] last:border-0">
+                        <td className="py-2.5 pr-3 font-mono text-xs">****-****-{p.codeLast4 || '----'}</td>
+                        <td className="py-2.5 pr-3"><span className={`text-[11px] px-2 py-1 rounded-full ${p.status === 'available' ? 'bg-emerald-500/10 text-emerald-300' : p.status === 'sold' ? 'bg-blue-500/10 text-blue-300' : p.status === 'redeemed' ? 'bg-violet-500/10 text-violet-300' : 'bg-red-500/10 text-red-300'}`}>{p.status}</span></td>
+                        <td className="py-2.5 pr-3 text-muted">{p.session || '—'}</td>
+                        <td className="py-2.5 pr-3 text-muted">{Number(p.usedCount || 0)}/{Number(p.usageLimit || 0)}</td>
+                        <td className="py-2.5 pr-3 text-muted">{dateLabel(p.createdAt)}</td>
+                        <td className="py-2.5">{p.status !== 'revoked' ? <button disabled={busy === `revoke-${p.id}`} onClick={() => revokePin(p.id)} className="text-xs text-red-300 hover:text-red-200 disabled:opacity-50">{busy === `revoke-${p.id}` ? '...' : 'Revoke'}</button> : <span className="text-xs text-faint">—</span>}</td>
+                      </tr>
+                    ))}
+                    {!pins.length && <tr><td colSpan={6} className="py-6 text-sm text-muted">No PINs generated yet.</td></tr>}
+                  </tbody>
+                </table>
               </div>
             </div>
           </div>
         )}
-      </main>
-    </div>
+        {tab === 'settings' && (
+          <form onSubmit={saveSettings} className="grid lg:grid-cols-2 gap-4">
+            <div className={`${card} p-5 space-y-3`}>
+              <div>
+                <h3 className="font-semibold">Contact details</h3>
+                <p className="text-sm text-muted mt-1">Shown on school-facing pages where configured.</p>
+              </div>
+              <label className="block"><span className="text-xs text-muted">Contact email</span><input className={`${input} mt-1`} value={settingsDraft.contactEmail || ''} onChange={(e) => setSettingsDraft((p: any) => ({ ...p, contactEmail: e.target.value }))} /></label>
+              <label className="block"><span className="text-xs text-muted">WhatsApp number</span><input className={`${input} mt-1`} value={settingsDraft.contactWhatsapp || ''} onChange={(e) => setSettingsDraft((p: any) => ({ ...p, contactWhatsapp: e.target.value }))} /></label>
+              <button disabled={busy === 'save-settings'} className="btn btn-primary">{busy === 'save-settings' ? 'Saving...' : 'Save settings'}</button>
+            </div>
 
-    {pendingAction && (
-      <ConfirmModal
-        open
-        title={pendingAction.title}
-        message={pendingAction.message}
-        from={pendingAction.from}
-        to={pendingAction.to}
-        confirmLabel={pendingAction.confirmLabel}
-        tone={pendingAction.tone}
-        onClose={() => setPendingAction(null)}
-        onConfirm={() => {
-          const action = pendingAction.action;
-          setPendingAction(null);
-          action();
-        }}
-      />
-    )}
-    </>
+            <div className={`${card} p-5 space-y-3`}>
+              <div>
+                <h3 className="font-semibold">Default TOS / agreement template</h3>
+                <p className="text-sm text-muted mt-1">Used as the base for new school agreements. Existing school agreements can be edited per school in the TOS tab.</p>
+              </div>
+              <label className="block"><span className="text-xs text-muted">Global terms</span><textarea className={`${input} mt-1 min-h-[140px]`} value={settingsDraft.terms || ''} onChange={(e) => setSettingsDraft((p: any) => ({ ...p, terms: e.target.value }))} /></label>
+              <label className="block"><span className="text-xs text-muted">Agreement template</span><textarea className={`${input} mt-1 min-h-[180px]`} value={settingsDraft.agreementTemplate || ''} onChange={(e) => setSettingsDraft((p: any) => ({ ...p, agreementTemplate: e.target.value }))} /></label>
+            </div>
+          </form>
+        )}
+      </div>
+      {toast && <div style={{ position: 'fixed', left: toast.x, top: toast.y, zIndex: 9999 }} className={`pointer-events-none px-3 py-2 rounded-lg text-white text-xs font-medium shadow-lg ${/^Error:|fail|could not|required|blocked|invalid/i.test(toast.msg) ? 'bg-red-500' : 'bg-emerald-500'}`}>{toast.msg.replace(/^Error: /,'')}</div>}
+    </div>
   );
 }
+
+
+
+
+

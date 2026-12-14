@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   ArrowLeft, ArrowRight, Building2, Check, CheckCircle2, ChevronLeft, ChevronRight,
   Copy, Download, Eye, EyeOff, FileText, GraduationCap, Loader2, Mail, Phone,
-  PlayCircle, RefreshCw, ShieldCheck, UploadCloud, UserRound, Video,
+  PlayCircle, RefreshCw, ShieldCheck, UploadCloud, UserRound, Video, X,
 } from 'lucide-react';
 import ChatBox from '../../components/ChatBox';
 import {
@@ -29,6 +29,162 @@ const emptySite = {
 };
 
 const tableCellStyle = { border: '1px solid #dce6f7', padding: '8px 10px', textAlign: 'left', whiteSpace: 'nowrap' } as const;
+
+const DEFAULT_BUILD_TERMS = `These Service Terms set out the terms under which Gtech Global provides website development, school management system development, hosting, and related digital services to the School.
+
+By accepting these terms electronically, the School confirms that it has read, understood, and accepted the terms stated below.
+
+## 1. Development and Engagement Fee
+
+The total development and engagement fee is **NGN 200,000 (Two Hundred Thousand Naira Only).**
+
+This fee covers the development and initial setup of the School's website and management system, including:
+
+- **Public School Website:** A professional homepage displaying the School's information, activities, announcements, admissions information, and other relevant content.
+- **Administrative and Staff Dashboards:** Dedicated access for authorised administrators and staff to manage school operations.
+- **Parent and Student Dashboards:** Dedicated portals through which parents and students can access relevant school information and services.
+- **Student Enrolment and Management:** Student registration, admission records, and student information management.
+- **Fees and Payments Management:** Tools for managing school fees, payment records, and related financial information.
+- **Result Management:** Tools for entering, processing, managing, and publishing students' academic results.
+- **Result-Checking PIN System:** A system through which parents can purchase and use PINs to access students' results, subject to the PIN usage rules in these terms.
+- **Teacher Applications:** A platform for receiving and managing teacher applications.
+- **Accounts Management:** Tools for managing relevant school financial records.
+- **CBT Configuration:** Computer-Based Testing features, including an examination interface, question bank, examination setup, automatic marking, and a student examination dashboard.
+- **Customised School Email Accounts:** Setup of institutional email accounts capable of sending and receiving emails, subject to the selected email provider's capacity and applicable service limits.
+
+The fee also covers the domain name and hosting for the first twelve (12) months, as well as the initial website and system configuration.
+
+Any feature, service, or modification outside the scope listed above may attract an additional charge. Gtech Global will communicate the applicable cost and obtain the School's approval before carrying out such additional work.
+
+## 2. Ownership and Use
+
+- The School is authorised to use the website and management system for its official educational and administrative activities for as long as the service remains active under these terms.
+- The system is developed and provided by Gtech Global. The School may not resell, redistribute, sublicense, or commercially exploit the system or its underlying software without written authorisation from Gtech Global.
+- The School is responsible for ensuring that its administrators, staff, parents, and other authorised users use the platform appropriately.
+
+## 3. Result-Checking PIN System and Usage Rules
+
+The result-checking PIN system allows parents or authorised users to access students' academic results through the School's website.
+
+The following rules apply:
+
+- Result-checking PINs are obtained through Gtech Global's authorised purchasing channels while the School's PIN service remains active with Gtech Global.
+- Each PIN permits a maximum of **four (4) successful result checks**.
+- A PIN may be used by up to four (4) children belonging to the same verified parent or family.
+- For example, a parent with four children in the School may use one PIN to check the results of all four children, provided the children are verified as belonging to the same family.
+- Once a PIN is successfully used for the first time, it becomes associated with that family and the applicable academic term. It cannot be transferred to another family or used for a different academic term.
+- Each successful result check consumes one of the four permitted uses.
+- Unsuccessful attempts do not consume a PIN usage.
+- The School is responsible for maintaining accurate student and parent records and verifying family relationships where required. The system will apply the available PIN restrictions and usage limits.
+
+The four-use allowance is a maximum limit and does not mean that a PIN must be used by four different children.
+
+## 4. PIN Pricing and Sales
+
+- Gtech Global will communicate the applicable purchase price for result-checking PINs supplied through its authorised purchasing channels.
+- The School may determine the amount at which it sells or makes PINs available to parents, subject to its own administrative and financial policies.
+- The School is responsible for communicating its PIN prices to parents and ensuring that parents understand the applicable usage rules.
+- PIN purchasing, payment processing, and distribution must follow the procedures provided through the authorised purchasing arrangement while the School remains on Gtech Global's PIN management service.
+- The PIN purchasing arrangement described in this section will permanently end upon completion of a full project handover under Section 7.
+
+## 5. Domain, Hosting, and Maintenance
+
+- The development fee includes domain registration and hosting for the first twelve (12) months, calculated from the applicable domain registration or hosting activation date.
+- After the initial twelve-month period, domain renewal, hosting renewal, and routine maintenance costs are intended to be supported through the agreed result-checking PIN revenue arrangement while the School continues to use Gtech Global's PIN management service.
+- The School acknowledges that this arrangement depends on the continued operation and revenue generated by the PIN service.
+- Where the School requests a full project handover under Section 7, the PIN revenue arrangement will end. The School will thereafter be responsible for its own domain renewal, hosting, maintenance, and other recurring service costs.
+- Additional services, upgrades, or third-party subscriptions not covered by the original engagement may attract separate charges.
+
+## 6. School Responsibilities
+
+The School agrees to:
+
+- Provide accurate school information, branding materials, contact details, and other required content.
+- Provide accurate student, parent, teacher, and administrative records required for system configuration.
+- Appoint authorised personnel to manage the platform.
+- Ensure that only authorised persons have access to administrative accounts.
+- Protect login credentials and promptly report suspected unauthorised access.
+- Ensure that information uploaded to the platform is accurate, lawful, and appropriate.
+- Make payments for approved additional services and applicable renewals when due.
+- Use the platform responsibly and in accordance with these terms.
+
+The School remains responsible for the accuracy of its records and the decisions made using information stored or processed through the system.
+
+## 7. Full Project Handover
+
+The School may request a full project handover if it wishes to take independent control of the website and management system, including the underlying project files and relevant technical resources.
+
+A full project handover attracts a separate fee of **NGN 2,000,000 (Two Million Naira Only).**
+
+Upon payment and completion of the handover process, Gtech Global will provide the agreed project materials, which may include:
+
+- The project's source code and relevant application files.
+- The School's applicable database and data export.
+- Relevant technical documentation.
+- Website design and project-specific assets.
+- Deployment and configuration information reasonably required to operate the handed-over system.
+
+The handover will be subject to a separate handover and intellectual property agreement specifying the exact materials, access credentials, responsibilities, and transfer arrangements.
+
+### Permanent Discontinuation of Gtech Global PIN Services
+
+- Upon completion of the full project handover, Gtech Global will permanently discontinue its management and administration of the School's result-checking PIN system.
+- The School's access to purchase result-checking PINs through Gtech Global's platform and authorised purchasing channels will be permanently deactivated. This is a permanent closure of the School's PIN purchasing arrangement with Gtech Global, not a temporary suspension.
+- After the handover, Gtech Global will no longer generate, supply, sell, manage, monitor, or provide operational support for the School's result-checking PINs.
+
+The School will assume full responsibility for its PIN management operations, including:
+
+- Generating or creating result-checking PINs.
+- Setting PIN prices and managing sales.
+- Distributing PINs to parents and authorised users.
+- Monitoring PIN usage and enforcing usage limits.
+- Managing parent and family verification.
+- Handling PIN-related enquiries and complaints.
+- Maintaining and supporting the PIN management functionality within its handed-over system.
+
+Following handover, the School becomes responsible for its own hosting, domain renewals, system maintenance, security, backups, updates, and technical administration.
+
+Any further technical assistance requested from Gtech Global after handover will be treated as a separate service and may attract additional charges.
+
+## 8. Data Privacy and Security
+
+- Gtech Global will take reasonable measures to protect the School's information and the personal data processed through the platform.
+- The School is responsible for ensuring that it has the necessary authority to collect and upload student, parent, teacher, and staff information to the system.
+- The School must ensure that access to personal and administrative information is restricted to authorised users.
+- Both parties are expected to handle personal information responsibly and comply with applicable data protection requirements.
+
+## 9. Service Availability and Support
+
+- Gtech Global will make reasonable efforts to keep the website and management system operational and provide support for issues relating to the services covered by these terms.
+- The School acknowledges that temporary interruptions may occur due to hosting issues, internet connectivity, third-party service failures, scheduled maintenance, security incidents, or other circumstances beyond Gtech Global's reasonable control.
+- Support does not automatically include new features, major redesigns, additional integrations, or changes outside the original project scope. Such requests may attract additional charges.
+
+## 10. Suspension and Termination
+
+Gtech Global reserves the right to suspend or restrict access to the platform where:
+
+- The School breaches these terms.
+- There is suspected misuse, unauthorised access, or activity that threatens the platform.
+- Required payments or renewals remain unpaid after applicable notices.
+- Continued operation would create a security, legal, or operational risk.
+
+Where reasonably possible, the School will be notified before suspension.
+
+Termination of the service does not automatically amount to a full project handover. The School must complete the separate handover process and pay the applicable handover fee if it wishes to obtain the project materials described in Section 7.
+
+## 11. General Terms
+
+- These terms represent the standard terms governing the School's use of the website and management system services provided by Gtech Global.
+- Any amendment to the original project scope, additional service, or special arrangement must be communicated and approved by the relevant parties.
+- If any provision of these terms is found to be unenforceable, the remaining provisions will continue to apply to the extent permitted by law.
+- Gtech Global may update its service procedures where necessary, provided that material changes affecting the School's existing obligations are communicated appropriately.
+
+By selecting the Agree option and submitting these terms, the representative confirms that they are authorised to accept these terms on behalf of the School.
+
+The electronically recorded acceptance will serve as the School's confirmation of acceptance of these Service Terms.
+
+Gtech Global
+School Website and Management System Services`;
 
 function progressFor(session: any): number {
   const docs: any[] = session?.onboarding || [];
@@ -137,18 +293,20 @@ function BrandMark({ logo, small = false }: { logo?: string; small?: boolean }) 
   );
 }
 
-function AccountBar({ name, logo, email, onSignOut }: { name?: string; logo?: string; email?: string; onSignOut?: () => void }) {
+function AccountBar({ name, logo, onSignOut }: { name?: string; logo?: string; onSignOut?: () => void }) {
   return (
-    <div className="sm-account-bar">
-      <div className="sm-brand">
-        <BrandMark logo={logo} small />
-        <div>
-          <p className="sm-brand-title">{name || 'Your school'}</p>
-          <p className="sm-brand-subtitle">{email || 'GTECH Global School Management'}</p>
+    <header className="sm-app-header">
+      <div className="sm-app-header-inner">
+        <div className="sm-brand">
+          <BrandMark logo={logo} small />
+          <div>
+            <p className="sm-brand-title">{name || 'Your school'}</p>
+            <p className="sm-brand-subtitle">School Management</p>
+          </div>
         </div>
+        {onSignOut && <button type="button" onClick={onSignOut} className="sm-btn-outline sm-btn-sm sm-logout-btn">Logout</button>}
       </div>
-      {onSignOut && <button type="button" onClick={onSignOut} className="sm-btn-outline">Sign out</button>}
-    </div>
+    </header>
   );
 }
 
@@ -171,6 +329,9 @@ export default function SchoolManagement({ initialMode }: { initialMode?: Mode }
   const [integration, setIntegration] = useState<any>(null);
   const [accept, setAccept] = useState({ legalName: '', position: '', confirmed: false });
   const [authChecking, setAuthChecking] = useState(Boolean(getClientToken()));
+  const [showTerms, setShowTerms] = useState(false);
+  const [termsRead, setTermsRead] = useState(false);
+  const termsBodyRef = useRef<HTMLDivElement | null>(null);
   const [classes, setClasses] = useState<any[]>([]);
   const [submissions, setSubmissions] = useState<any[]>([]);
   const [payments, setPayments] = useState<any[]>([]);
@@ -236,6 +397,25 @@ export default function SchoolManagement({ initialMode }: { initialMode?: Mode }
   }, [initialMode]);
 
   useEffect(() => {
+    if (session) return;
+    const nodes = Array.from(document.querySelectorAll<HTMLElement>('[data-sm-reveal]'));
+    if (!('IntersectionObserver' in window)) {
+      nodes.forEach((n) => n.classList.add('is-visible'));
+      return;
+    }
+    const obs = new IntersectionObserver((entries) => {
+      entries.forEach((entry) => {
+        if (entry.isIntersecting) {
+          (entry.target as HTMLElement).classList.add('is-visible');
+          obs.unobserve(entry.target);
+        }
+      });
+    }, { threshold: 0.12 });
+    nodes.forEach((n) => obs.observe(n));
+    return () => obs.disconnect();
+  }, [session, initialMode, config]);
+
+  useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const auth = params.get('auth');
     const authError = params.get('authError');
@@ -243,6 +423,7 @@ export default function SchoolManagement({ initialMode }: { initialMode?: Mode }
     if (authError) setError(authError);
     if (auth) {
       setClientToken(auth);
+      window.dispatchEvent(new Event('school-auth-changed'));
       window.history.replaceState({}, '', window.location.pathname);
       showWelcome = true;
     } else if (getClientToken()) {
@@ -320,6 +501,7 @@ export default function SchoolManagement({ initialMode }: { initialMode?: Mode }
         })
         : await schoolLogin(form.email, form.password);
       setClientToken(data.token);
+      window.dispatchEvent(new Event('school-auth-changed'));
       setSession(data);
       setWelcome(mode);
       navigate('/school-management');
@@ -482,6 +664,7 @@ export default function SchoolManagement({ initialMode }: { initialMode?: Mode }
 
   function signOut() {
     clearClientToken();
+    window.dispatchEvent(new Event('school-auth-changed'));
     setSession(null);
     setWelcome(null);
     setStep(0);
@@ -499,8 +682,156 @@ export default function SchoolManagement({ initialMode }: { initialMode?: Mode }
 
   function openAuth(target: 'onboard' | 'login') {
     setError('');
+    if (target === 'onboard') {
+      setTermsRead(false);
+      setShowTerms(true);
+      return;
+    }
     setLaunching(target);
     window.setTimeout(() => navigate(`/school-management/${target}`), 400);
+  }
+
+  function proceedFromTerms() {
+    if (!termsRead) return;
+    setShowTerms(false);
+    setLaunching('onboard');
+    window.setTimeout(() => navigate('/school-management/onboard'), 350);
+  }
+
+  function onTermsScroll(event: React.UIEvent<HTMLDivElement>) {
+    const el = event.currentTarget;
+    if (el.scrollTop + el.clientHeight >= el.scrollHeight - 24) setTermsRead(true);
+  }
+
+  useEffect(() => {
+    if (!showTerms) return;
+    const el = termsBodyRef.current;
+    if (el && el.scrollHeight <= el.clientHeight + 24) setTermsRead(true);
+  }, [showTerms]);
+
+  function getTermsText() {
+    const rawTos = (config?.terms || '').trim();
+    const isPlaceholderTos = !rawTos || rawTos.length < 120 || /managed by gtech global administrators/i.test(rawTos);
+    return isPlaceholderTos ? DEFAULT_BUILD_TERMS : rawTos;
+  }
+
+  function renderInlineTerms(text: string) {
+    return text.split(/(\*\*.+?\*\*)/g).map((part, i) => {
+      if (part.startsWith('**') && part.endsWith('**')) return <strong key={i}>{part.slice(2, -2)}</strong>;
+      return <span key={i}>{part}</span>;
+    });
+  }
+
+  function renderTermsBlocks(text: string) {
+    const blocks: ReactNode[] = [];
+    let list: { type: 'ul' | 'ol'; items: string[] } | null = null;
+    const flushList = (key: string) => {
+      if (!list) return;
+      if (list.type === 'ul') {
+        blocks.push(<ul key={key} className="sm-terms-list">{list.items.map((it, i) => <li key={i}>{renderInlineTerms(it)}</li>)}</ul>);
+      } else {
+        blocks.push(<ol key={key} className="sm-terms-list sm-terms-list-ol">{list.items.map((it, i) => <li key={i}>{renderInlineTerms(it)}</li>)}</ol>);
+      }
+      list = null;
+    };
+    const lines = text.split(/\r?\n/);
+    lines.forEach((raw, idx) => {
+      const line = raw.trim();
+      if (!line) { flushList(`l-${idx}`); return; }
+      if (line.startsWith('### ')) {
+        flushList(`l-${idx}`);
+        blocks.push(<h4 key={`h3-${idx}`} className="sm-terms-subheading">{line.replace(/^###\s+/, '').replace(/\*\*/g, '')}</h4>);
+        return;
+      }
+      if (line.startsWith('## ')) {
+        flushList(`l-${idx}`);
+        blocks.push(<h3 key={`h-${idx}`} className="sm-terms-heading">{line.replace(/^##\s+/, '').replace(/\*\*/g, '')}</h3>);
+        return;
+      }
+      if (line.startsWith('- ')) {
+        if (!list || list.type !== 'ul') { flushList(`l-${idx}`); list = { type: 'ul', items: [] }; }
+        list.items.push(line.slice(2).trim());
+        return;
+      }
+      if (/^\d+\.\s/.test(line)) {
+        const item = line.replace(/^\d+\.\s+/, '').trim();
+        if (!list || list.type !== 'ul') { flushList(`l-${idx}`); list = { type: 'ul', items: [] }; }
+        list.items.push(item);
+        return;
+      }
+      flushList(`l-${idx}`);
+      if (line === 'Gtech Global') { blocks.push(<p key={`p-${idx}`} className="sm-terms-sig">{line}</p>); return; }
+      if (line === 'School Website and Management System Services') { blocks.push(<p key={`p-${idx}`} className="sm-terms-sig-sub">{line}</p>); return; }
+      blocks.push(<p key={`p-${idx}`} className="sm-terms-p">{renderInlineTerms(line)}</p>);
+    });
+    flushList('l-end');
+    return blocks;
+  }
+
+  function downloadTermsPdf() {
+    const termsText = getTermsText();
+    const issuedAt = new Date().toLocaleString();
+    const escape = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const inline = (s: string) => escape(s).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+    const body = termsText.split(/\r?\n/).map((raw) => {
+      const line = raw.trim();
+      if (!line) return '<div class="sp"></div>';
+      if (line.startsWith('## ')) return `<h2>${escape(line.replace(/^##\s+/, '').replace(/\*\*/g, ''))}</h2>`;
+      if (line.startsWith('### ')) return `<h3>${escape(line.replace(/^###\s+/, '').replace(/\*\*/g, ''))}</h3>`;
+      if (/^\d+\.\s/.test(line)) return `<p class="li bullet"><span>&bull;</span><span>${inline(line.replace(/^\d+\.\s+/, '').trim())}</span></p>`;
+      if (line.startsWith('- ')) return `<p class="li bullet"><span>&bull;</span><span>${inline(line.slice(2))}</span></p>`;
+      if (line === 'Gtech Global') return `<p class="sig-name">${escape(line)}</p>`;
+      if (line === 'School Website and Management System Services') return `<p class="sig-sub">${escape(line)}</p>`;
+      return `<p>${inline(line)}</p>`;
+    }).join('');
+    const html = `<!doctype html><html><head><meta charset="utf-8"/><title>Gtech Global School Service Terms</title>
+<style>
+  @page{size:A4;margin:16mm 14mm;}
+  body{font-family:Arial,Helvetica,sans-serif;color:#1f2f45;line-height:1.7;margin:0;font-size:11pt;}
+  .head h1{margin:0;font-size:20pt;color:#12213c;letter-spacing:-.3px}.head h1.accent{color:#2563eb;margin-top:2px}
+  .meta{margin:10px 0 0;color:#5c6f8f;font-size:9.5pt}.issued{margin:6px 0 0;color:#344766;font-size:9.5pt;font-weight:700}
+  .rule{height:1px;background:#dce6f7;margin:14px 0 18px}
+  h2{font-size:12.5pt;color:#12213c;margin:18px 0 8px;page-break-after:avoid}
+  h3{font-size:10.8pt;color:#1d4ed8;margin:10px 0 6px;page-break-after:avoid}
+  p{margin:0 0 8px} .sp{height:6px}
+  .li{margin:0 0 7px 20px} .bullet{display:flex;gap:8px;margin-left:14px}.bullet span:first-child{flex:0 0 auto;color:#2563eb}
+  .sig-name{margin-top:18px;font-weight:700;color:#12213c}.sig-sub{color:#5c6f8f}
+  .foot{margin-top:18px;padding-top:10px;border-top:1px solid #dce6f7;color:#7b8aa3;font-size:9pt}
+  strong{color:#12213c}
+</style></head><body>
+  <div class="head"><h1>SCHOOL WEBSITE &amp; MANAGEMENT SYSTEM</h1><h1 class="accent">SERVICE TERMS</h1>
+  <p class="meta">Gtech Global &nbsp;|&nbsp; gtechglobal.dev@gmail.com &nbsp;|&nbsp; +2347054867749</p>
+  <p class="issued">Date &amp; time: ${escape(issuedAt)}</p></div>
+  <div class="rule"></div>
+  ${body}
+  <div class="foot">Gtech Global - School Website and Management System Services</div>
+</body></html>`;
+
+    const iframe = document.createElement('iframe');
+    iframe.style.position = 'fixed';
+    iframe.style.right = '0';
+    iframe.style.bottom = '0';
+    iframe.style.width = '0';
+    iframe.style.height = '0';
+    iframe.style.border = '0';
+    iframe.setAttribute('aria-hidden', 'true');
+    document.body.appendChild(iframe);
+    const doc = iframe.contentWindow?.document;
+    if (!doc || !iframe.contentWindow) { iframe.remove(); return; }
+    let done = false;
+    const triggerPrint = () => {
+      const win = iframe.contentWindow;
+      if (!win || done) return;
+      done = true;
+      win.focus();
+      win.print();
+      setTimeout(() => iframe.remove(), 1000);
+    };
+    iframe.onload = triggerPrint;
+    doc.open();
+    doc.write(html);
+    doc.close();
+    setTimeout(() => { if (!done) triggerPrint(); }, 700);
   }
 
   if (authChecking) {
@@ -578,21 +909,36 @@ export default function SchoolManagement({ initialMode }: { initialMode?: Mode }
       );
     }
 
+    const tos = getTermsText();
+
     return (
       <div className="sm-root">
         <main className="sm-shell">
-          <section className="sm-hero">
-            <div className="sm-welcome">
+          <section className="sm-hero sm-reveal" data-sm-reveal style={{ ['--sm-delay' as any]: '0ms' }}>
+            <div className="sm-welcome sm-welcome--hero">
+              <span className="sm-hero-badge">
+                <GraduationCap className="h-3.5 w-3.5" /> School platform setup
+              </span>
               <p className="sm-welcome-kicker">Welcome to</p>
-              <h1 className="sm-welcome-title">School Management Onboarding</h1>
-              <p className="sm-welcome-powered">Powered by <strong>Gtech Global</strong></p>
+              <h1 className="sm-welcome-title">
+                School Management
+                <span className="sm-welcome-title-accent">Onboarding</span>
+              </h1>
               <p className="sm-lead">
-                We guide you step by step through your school’s customized management platform.
+                Set up your school&apos;s customized management platform in a few guided steps, from profile to launch.
               </p>
+              <div className="sm-hero-meta">
+                <span className="sm-welcome-powered">
+                  <span className="sm-powered-mark" aria-hidden="true">G</span>
+                  Powered by <strong>Gtech Global</strong>
+                </span>
+                <span className="sm-hero-meta-dot" aria-hidden="true" />
+                <span className="sm-hero-meta-note">Secure setup &bull; Guided onboarding</span>
+              </div>
             </div>
           </section>
 
-          <section className="sm-card sm-video-card">
+          <section className="sm-card sm-video-card sm-reveal" data-sm-reveal style={{ ['--sm-delay' as any]: '120ms' }}>
             <p className="sm-video-instruction">
               A quick overview of the school management system being built by Gtech Global. Watch before proceeding with onboarding.
             </p>
@@ -666,6 +1012,37 @@ export default function SchoolManagement({ initialMode }: { initialMode?: Mode }
             </div>
           </section>
         </main>
+
+        {showTerms && (
+          <div className="sm-modal" role="dialog" aria-modal="true" aria-label="Terms of service">
+            <button type="button" className="sm-modal-backdrop" aria-label="Close" onClick={() => setShowTerms(false)} />
+            <div className="sm-modal-card">
+              <div className="sm-modal-head">
+                <div className="sm-modal-head-copy">
+                  <span className="sm-eyebrow sm-eyebrow-blue">Before you continue</span>
+                  <h2 className="sm-modal-title">School Website &amp; Management System Service Terms</h2>
+                  <p className="sm-modal-sub">Read the terms below, then scroll to the end to enable <strong>Agree</strong>.</p>
+                </div>
+                <button type="button" className="sm-modal-close" onClick={() => setShowTerms(false)} aria-label="Close"><X className="h-4 w-4" /></button>
+              </div>
+              <div className="sm-terms-body" ref={termsBodyRef} onScroll={onTermsScroll}>
+                <div className="sm-terms-doc">
+                  <p className="sm-terms-meta">Date &amp; time: {new Date().toLocaleString()}</p>
+                  {renderTermsBlocks(tos)}
+                </div>
+              </div>
+              <div className="sm-modal-actions">
+                <div className="sm-modal-btn-row">
+                  <button type="button" className="sm-btn-outline sm-btn-sm sm-modal-btn" onClick={downloadTermsPdf}><Download className="h-4 w-4" /> Download PDF</button>
+                  <button type="button" className="sm-btn-outline sm-btn-sm sm-modal-btn" onClick={() => setShowTerms(false)}>Decline</button>
+                  <button type="button" className="sm-btn sm-btn-sm sm-modal-btn" disabled={!termsRead} onClick={proceedFromTerms}>
+                    <ArrowRight className="h-4 w-4" /> Agree
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     );
   }
@@ -675,19 +1052,20 @@ export default function SchoolManagement({ initialMode }: { initialMode?: Mode }
     const schoolName = session.client?.schoolName || 'your school';
     return (
       <div className="sm-root">
-        <main className="sm-shell sm-dashboard">
-          <AccountBar name={session.client?.schoolName} logo={session.client?.logo} email={session.client?.email} onSignOut={signOut} />
+        <AccountBar name={session.client?.schoolName} logo={session.client?.logo} onSignOut={signOut} />
+        <main className="sm-shell sm-dashboard sm-shell-with-header">
           <section className="sm-card sm-dashboard-hero">
             <div className="sm-dashboard-brand">
               <BrandMark logo={session.client?.logo} />
-              <div>
+              <div className="sm-welcome-copy">
                 <span className="sm-eyebrow sm-eyebrow-blue">Welcome</span>
-                <h1 className="sm-section-title">
-                  Welcome {contactName} to GTECH Global School Management Onboarding System.
-                </h1>
-                <p className="sm-lead">
-                  Glad to have you, {schoolName}. We will guide you step by step. Please go through the
-                  terms of service agreement when you continue.
+                <h1 className="sm-section-title sm-welcome-system-title">Gtech Global School Management Onboarding System</h1>
+                <div className="sm-welcome-meta">
+                  <p className="sm-welcome-meta-row"><span className="sm-welcome-meta-label">Client</span><span className="sm-welcome-meta-value">{contactName}</span></p>
+                  <p className="sm-welcome-meta-row"><span className="sm-welcome-meta-label">School</span><span className="sm-welcome-meta-value">{schoolName}</span></p>
+                </div>
+                <p className="sm-lead sm-welcome-note">
+                  We will guide you step by step. Please review the service terms when you continue.
                 </p>
               </div>
             </div>
@@ -727,8 +1105,8 @@ export default function SchoolManagement({ initialMode }: { initialMode?: Mode }
 
   return (
     <div className="sm-root">
-      <main className="sm-shell">
-        <AccountBar name={session.client?.schoolName} logo={session.client?.logo} email={session.client?.email} onSignOut={signOut} />
+      <AccountBar name={session.client?.schoolName} logo={session.client?.logo} onSignOut={signOut} />
+      <main className="sm-shell sm-shell-with-header">
         <div className="sm-steps">
           {steps.map((label, index) => (
             <div key={label} className={index === step ? 'sm-step sm-step-active' : index < step ? 'sm-step sm-step-done' : 'sm-step'}>

@@ -1,4 +1,5 @@
 import { Router, Request, Response } from 'express';
+import bcrypt from 'bcryptjs';
 import { authMiddleware, AuthRequest } from '../middleware/auth.js';
 import { isDbConnected, getDb } from '../db.js';
 import {
@@ -231,9 +232,9 @@ router.get('/schools', async (_req: Request, res: Response) => {
   const orders = await getOrders({}, 10000);
   const schools = db ? await db.collection('mp_school_integrations').find().toArray() : [];
   res.json({
-    schools: schools.map(({ _id, apiKeyHash, ...s }: any) => {
+    schools: schools.map(({ _id, apiKeyHash, apiKeyPlain, deliverySecret, ...s }: any) => {
       const schoolOrders = orders.filter((o) => o.schoolId === s.id && o.payment.status === 'success');
-      return { ...s, purchaseCount: schoolOrders.length, totalPurchaseValue: schoolOrders.reduce((sum, o) => sum + o.total, 0) };
+      return { ...s, hasApiKey: Boolean(apiKeyPlain || apiKeyHash), hasDeliverySecret: Boolean(deliverySecret), purchaseCount: schoolOrders.length, totalPurchaseValue: schoolOrders.reduce((sum, o) => sum + o.total, 0) };
     }),
   });
 });
@@ -271,6 +272,17 @@ router.post('/schools/:id/rotate', async (req: Request, res: Response) => {
   const apiKey = generateApiKey('gts');
   await putSchoolIntegration({ ...school, apiKeyHash: hashApiKey(apiKey), apiKeyPlain: apiKey, rotatedAt: new Date().toISOString() });
   res.json({ apiKey });
+});
+
+router.post('/schools/:id/reveal', async (req: Request, res: Response) => {
+  const password = String(req.body?.password || '');
+  if (!password) return res.status(400).json({ error: 'Admin password is required.' });
+  const adminPassHash = bcrypt.hashSync(process.env.ADMIN_PASSWORD || 'gtech26', 10);
+  if (!bcrypt.compareSync(password, adminPassHash)) return res.status(401).json({ error: 'Invalid admin password' });
+  const school = await getSchoolIntegration(req.params.id);
+  if (!school) return res.status(404).json({ error: 'School not found' });
+  if (!school.apiKeyPlain) return res.status(404).json({ error: 'No stored API key for this school. Rotate key to generate a new one.' });
+  res.json({ apiKey: school.apiKeyPlain, deliverySecret: school.deliverySecret || '' });
 });
 
 router.post('/schools/:id/revoke', async (req: Request, res: Response) => {

@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { Routes, Route, useLocation } from 'react-router-dom'
 import Navbar from './components/layout/Navbar'
 import Footer from './components/layout/Footer'
@@ -20,6 +20,7 @@ import ProposalPage from './pages/school-management/ProposalPage'
 import AgreementPage from './pages/school-management/AgreementPage'
 import InvitePage from './pages/school-management/InvitePage'
 import ClassInvite from './pages/school-management/ClassInvite'
+import { getClientToken } from './lib/schools'
 
 export default function App() {
   const { pathname } = useLocation()
@@ -37,6 +38,17 @@ export default function App() {
   const isInvite = pathname.startsWith('/invite/')
 
   useEffect(() => { window.scrollTo(0, 0) }, [pathname])
+  const [hasSchoolSession, setHasSchoolSession] = useState(() => isSchoolManagement && Boolean(getClientToken()))
+  useEffect(() => {
+    const sync = () => setHasSchoolSession(isSchoolManagement && Boolean(getClientToken()))
+    sync()
+    window.addEventListener('storage', sync)
+    window.addEventListener('school-auth-changed', sync as EventListener)
+    return () => {
+      window.removeEventListener('storage', sync)
+      window.removeEventListener('school-auth-changed', sync as EventListener)
+    }
+  }, [isSchoolManagement, pathname])
 
   if (isSchoolManagementAdmin) {
     return <SchoolManagementAdmin />
@@ -88,8 +100,8 @@ export default function App() {
   if (isSchoolManagement) {
     return (
       <div className="min-h-screen bg-ink text-[#f5f5f5] flex flex-col">
-        <Navbar />
-        <main className="flex-1 pt-16">
+        {!hasSchoolSession && <Navbar />}
+        <main className={hasSchoolSession ? 'flex-1' : 'flex-1 pt-16'}>
           <Routes>
             <Route path="/school-management" element={<SchoolManagement />} />
             <Route path="/school-management/onboard" element={<SchoolManagement key="onboard" initialMode="signup" />} />
