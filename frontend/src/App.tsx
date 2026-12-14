@@ -12,9 +12,8 @@ import Admin from './pages/Admin'
 import Resume from './pages/Resume'
 import Verify from './pages/Verify'
 import SchoolOrderPage from './pages/marketplace/SchoolOrderPage'
-import MarketplaceAdmin from './pages/marketplace/MarketplaceAdmin'
 import SchoolManagement from './pages/school-management/SchoolManagement'
-import SchoolClientsAdmin from './pages/school-management/SchoolClientsAdmin'
+import SchoolManagementAdmin from './pages/school-management/SchoolManagementAdmin'
 import ClientPortal from './pages/school-management/ClientPortal'
 import OnboardingPortal from './pages/school-management/OnboardingPortal'
 import ProposalPage from './pages/school-management/ProposalPage'
@@ -26,8 +25,9 @@ export default function App() {
   const { pathname } = useLocation()
   const isAdmin = pathname.startsWith('/admin')
   const isVerify = pathname.startsWith('/verify')
-  const isMarketplaceAdmin = pathname.startsWith('/admin/marketplace')
-  const isSchoolClientsAdmin = pathname.startsWith('/admin/school-clients')
+  const isSchoolManagementAdmin = pathname.startsWith('/admin/school-management')
+    || pathname.startsWith('/admin/school-clients')
+    || pathname.startsWith('/admin/marketplace')
   const isSchoolPinOrder = pathname.startsWith('/school-management/pin-order')
   const isClassInvite = pathname.startsWith('/school-management/class-invite/')
   const isSchoolManagement = pathname.startsWith('/school-management')
@@ -38,12 +38,8 @@ export default function App() {
 
   useEffect(() => { window.scrollTo(0, 0) }, [pathname])
 
-  if (isMarketplaceAdmin) {
-    return <MarketplaceAdmin />
-  }
-
-  if (isSchoolClientsAdmin) {
-    return <SchoolClientsAdmin />
+  if (isSchoolManagementAdmin) {
+    return <SchoolManagementAdmin />
   }
 
   if (isAdmin) {
@@ -91,9 +87,16 @@ export default function App() {
 
   if (isSchoolManagement) {
     return (
-      <Routes>
-        <Route path="/school-management" element={<SchoolManagement />} />
-      </Routes>
+      <div className="min-h-screen bg-ink text-[#f5f5f5] flex flex-col">
+        <Navbar />
+        <main className="flex-1 pt-16">
+          <Routes>
+            <Route path="/school-management" element={<SchoolManagement />} />
+            <Route path="/school-management/onboard" element={<SchoolManagement key="onboard" initialMode="signup" />} />
+            <Route path="/school-management/login" element={<SchoolManagement key="login" initialMode="signin" />} />
+          </Routes>
+        </main>
+      </div>
     )
   }
 

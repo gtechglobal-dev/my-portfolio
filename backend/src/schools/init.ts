@@ -62,7 +62,7 @@ export async function initSchoolClients(): Promise<void> {
     agreementTemplate: '',
     onboardingVideo: {
       title: 'GTECH Global School Management demo',
-      description: 'Please watch our short demo of what we will be building together.',
+      description: 'A quick overview of the school management system being built by Gtech Global. Watch before proceeding with onboarding.',
       landscapeUrl: '',
       portraitUrl: '',
       posterUrl: '',

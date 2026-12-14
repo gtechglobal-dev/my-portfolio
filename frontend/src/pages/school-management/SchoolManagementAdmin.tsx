@@ -4,25 +4,45 @@ import {
   LayoutDashboard, FileText, Users, ClipboardList, FolderKanban,
   CreditCard, Settings, LogOut, RefreshCw, Copy, CheckCircle2,
   AlertCircle, Plus, Send, KeyRound, Rocket, ShieldCheck, Upload, Eye, EyeOff,
+  ShoppingBag, Package, BarChart3, TrendingUp, Clock,
 } from 'lucide-react';
 import ConfirmModal from '../../components/ConfirmModal';
+import { apiUrl } from '../../lib/api';
 import {
   adminApi, ADMIN_TOKEN_KEY, dateLabel, downloadAdminDocument, fileToDataUrl, money, schoolsApi, stageLabel,
 } from '../../lib/schools';
 
-const TABS = [
-  { id: 'overview', label: 'Overview', icon: LayoutDashboard },
-  { id: 'applications', label: 'Applications', icon: ClipboardList },
-  { id: 'clients', label: 'Clients', icon: Users },
-  { id: 'documents', label: 'Proposals & Agreements', icon: FileText },
-  { id: 'agreements', label: 'Agreements', icon: FileText },
-  { id: 'people', label: 'People', icon: Users },
-  { id: 'projects', label: 'Projects', icon: FolderKanban },
-  { id: 'operations', label: 'Payments & Operations', icon: CreditCard },
-  { id: 'settings', label: 'Settings', icon: Settings },
-] as const;
+const MP_API = apiUrl('/api/admin/marketplace');
 
-type Tab = typeof TABS[number]['id'];
+const GROUPS: { label: string; items: { id: string; label: string; icon: any }[] }[] = [
+  { label: 'Overview', items: [
+    { id: 'overview', label: 'Overview', icon: LayoutDashboard },
+  ] },
+  { label: 'Onboarding', items: [
+    { id: 'applications', label: 'Applications', icon: ClipboardList },
+    { id: 'clients', label: 'Schools', icon: Users },
+    { id: 'documents', label: 'Proposals & Files', icon: FileText },
+    { id: 'agreements', label: 'School Agreements', icon: ShieldCheck },
+    { id: 'people', label: 'People & Classes', icon: Users },
+  ] },
+  { label: 'Delivery', items: [
+    { id: 'projects', label: 'Projects', icon: FolderKanban },
+    { id: 'operations', label: 'Payments & Operations', icon: CreditCard },
+  ] },
+  { label: 'Result PINs', items: [
+    { id: 'products', label: 'PIN Products', icon: ShoppingBag },
+    { id: 'pins', label: 'PIN Inventory', icon: KeyRound },
+    { id: 'orders', label: 'PIN Orders', icon: Package },
+  ] },
+  { label: 'Configuration', items: [
+    { id: 'settings', label: 'Settings', icon: Settings },
+  ] },
+];
+
+const TABS = GROUPS.flatMap((group) => group.items);
+
+type Tab = 'overview' | 'applications' | 'clients' | 'documents' | 'agreements' | 'people'
+  | 'projects' | 'operations' | 'products' | 'pins' | 'orders' | 'settings';
 
 type PendingAction = {
   title: string;
@@ -44,8 +64,13 @@ const TAB_PATHS: Record<string, Tab> = {
   people: 'people',
   projects: 'projects',
   operations: 'operations',
+  products: 'products',
+  pins: 'pins',
+  orders: 'orders',
   settings: 'settings',
 };
+
+const BASE_PATH = '/admin/school-management';
 
 function tabFromPath(pathname: string): Tab {
   const segment = pathname.split('/')[3];
@@ -53,9 +78,9 @@ function tabFromPath(pathname: string): Tab {
 }
 
 function pathForTab(active: Tab): string {
-  if (active === 'overview') return '/admin/school-clients';
-  if (active === 'documents') return '/admin/school-clients/proposals';
-  return `/admin/school-clients/${active}`;
+  if (active === 'overview') return BASE_PATH;
+  if (active === 'documents') return `${BASE_PATH}/documents`;
+  return `${BASE_PATH}/${active}`;
 }
 
 function Login({ onLogin }: { onLogin: (token: string) => void }) {
@@ -92,7 +117,7 @@ function Login({ onLogin }: { onLogin: (token: string) => void }) {
           <div className="w-12 h-12 rounded-xl bg-violet-500/10 flex items-center justify-center mx-auto mb-3">
             <ShieldCheck className="w-6 h-6 text-violet-400" />
           </div>
-          <h1 className="text-xl font-bold">School Clients Admin</h1>
+          <h1 className="text-xl font-bold">School Management</h1>
           <p className="text-xs text-muted mt-1">Gtech Global internal portal</p>
         </div>
         <input required placeholder="Username" className="w-full px-4 py-3 rounded-lg bg-surface border border-white/[0.08] text-sm" value={username} onChange={(e) => setUsername(e.target.value)} />
@@ -123,7 +148,7 @@ function StatusBadge({ status }: { status?: string }) {
   return <span className="px-2 py-0.5 rounded-full bg-violet-500/10 border border-violet-500/20 text-violet-300 text-[10px]">{stageLabel(status)}</span>;
 }
 
-export default function SchoolClientsAdmin() {
+export default function SchoolManagementAdmin({ embedded = false }: { embedded?: boolean }) {
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const [token, setToken] = useState<string | null>(() => localStorage.getItem(ADMIN_TOKEN_KEY));
@@ -143,14 +168,55 @@ export default function SchoolClientsAdmin() {
   const [telegramDraft, setTelegramDraft] = useState<{ clientId: string; chatId: string; enabled: boolean }>({ clientId: '', chatId: '', enabled: false });
   const [messages, setMessages] = useState<any[]>([]);
   const [messageText, setMessageText] = useState('');
+  const [showProductForm, setShowProductForm] = useState(false);
+  const [showBatchForm, setShowBatchForm] = useState(false);
+  const [schoolOnly, setSchoolOnly] = useState(true);
+  const [productForm, setProductForm] = useState({ name: '', slug: '', description: '', price: '1000', minQty: '1', maxQty: '500', usageLimit: '4', session: '', type: 'DIGITAL_PIN' });
+  const [batchForm, setBatchForm] = useState({ name: '', count: '100', session: '', usageLimit: '4', validityDays: '' });
+
+  async function mpRequest<T = any>(path: string, options: RequestInit = {}): Promise<T> {
+    const res = await fetch(`${MP_API}${path}`, {
+      ...options,
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}`, ...(options.headers as Record<string, string> || {}) },
+    });
+    const text = await res.text();
+    let data: any = {};
+    try { data = text ? JSON.parse(text) : {}; } catch { throw new Error('The marketplace API returned an invalid response.'); }
+    if (!res.ok) throw new Error(data.error || 'Marketplace request failed');
+    return data as T;
+  }
+
+  async function createProduct() {
+    await act(() => mpRequest('/products', { method: 'POST', body: JSON.stringify({
+      ...productForm, price: Number(productForm.price), minQty: Number(productForm.minQty),
+      maxQty: Number(productForm.maxQty), usageLimit: Number(productForm.usageLimit),
+      categoryId: 'default', available: true, featured: true, schoolOnly,
+      instructions: 'PINs are delivered to the school stock queue after payment.',
+    }) }), 'Product created.');
+    setShowProductForm(false);
+  }
+
+  async function generateBatch() {
+    await act(() => mpRequest('/pin-batches', { method: 'POST', body: JSON.stringify({
+      name: batchForm.name || `Batch ${new Date().toLocaleDateString()}`,
+      count: Number(batchForm.count), session: batchForm.session || undefined,
+      usageLimit: Number(batchForm.usageLimit), validityDays: batchForm.validityDays ? Number(batchForm.validityDays) : undefined,
+    }) }), 'PIN batch generated.');
+    setShowBatchForm(false);
+  }
+
+  async function revokePin(id: string) {
+    await act(() => mpRequest(`/pins/${id}/revoke`, { method: 'POST' }), 'PIN revoked.');
+  }
 
   useEffect(() => {
+    if (embedded) return;
     setTab(tabFromPath(pathname));
-  }, [pathname]);
+  }, [pathname, embedded]);
 
   function selectTab(next: Tab) {
     setTab(next);
-    if (pathname !== pathForTab(next)) navigate(pathForTab(next), { replace: true });
+    if (!embedded && pathname !== pathForTab(next)) navigate(pathForTab(next), { replace: true });
   }
 
   async function load() {
@@ -163,6 +229,7 @@ export default function SchoolClientsAdmin() {
         adminApi.payments(), adminApi.issues(), adminApi.trainings(),
         adminApi.handovers(), adminApi.documents(), adminApi.packages(), adminApi.faqs(),
         adminApi.settings(), adminApi.reports(), schoolsApi.getAdminSchools(),
+        mpRequest('/overview'), mpRequest('/products'), mpRequest('/pins'), mpRequest('/orders'), mpRequest('/pin-batches'),
       ]);
       if (results.some((r) => r.status === 'rejected' && String((r as any).reason?.message).includes('Authentication'))) {
         localStorage.removeItem(ADMIN_TOKEN_KEY);
@@ -188,6 +255,11 @@ export default function SchoolClientsAdmin() {
         settings: (results[13] as any).value?.settings,
         reports: (results[14] as any).value,
         schoolGroups: nextSchoolGroups,
+        mpOverview: (results[16] as any).value,
+        mpProducts: (results[17] as any).value?.products || [],
+        mpPins: (results[18] as any).value?.pins || [],
+        mpOrders: (results[19] as any).value?.orders || [],
+        mpBatches: (results[20] as any).value?.batches || [],
       });
     } catch (err: any) {
       setError(err.message);
@@ -300,7 +372,10 @@ export default function SchoolClientsAdmin() {
     });
   }
 
-  if (!token) return <Login onLogin={login} />;
+  if (!token) {
+    if (embedded) return <div className="card p-6 text-sm text-muted">Sign in to Gtech Admin to manage schools.</div>;
+    return <Login onLogin={login} />;
+  }
 
   const applications = data.applications || [];
   const clients = data.clients || [];
@@ -311,6 +386,11 @@ export default function SchoolClientsAdmin() {
   const issues = data.issues || [];
   const documents = data.documents || [];
   const settings = data.settings || {};
+  const mpOverview = data.mpOverview || null;
+  const mpProducts = data.mpProducts || [];
+  const mpPins = data.mpPins || [];
+  const mpOrders = data.mpOrders || [];
+  const mpBatches = data.mpBatches || [];
   const selectedClientId = String(selectedGroup?.client?.id || '');
   const selectedAgreementId = String(selectedAgreement?.id || '');
   const agreementDraft = agreementDrafts[selectedAgreementId] || {};
@@ -412,44 +492,73 @@ export default function SchoolClientsAdmin() {
 
   return (
     <>
-    <div className="min-h-screen bg-ink text-[#f5f5f5] flex">
-      <aside className="w-60 shrink-0 border-r border-white/[0.06] bg-surface/40 p-4 space-y-1 hidden lg:block">
-        <div className="px-3 py-4 mb-4">
-          <div className="font-bold">Gtech Global <span className="text-violet-400">Schools</span></div>
-          <div className="text-[10px] text-faint mt-1">Administration</div>
+    <div className={embedded ? 'text-[#f5f5f5]' : 'min-h-screen bg-ink text-[#f5f5f5] flex'}>
+      {!embedded && (
+      <aside className="w-64 shrink-0 border-r border-white/[0.06] bg-surface/40 p-4 overflow-y-auto hidden lg:block">
+        <div className="px-3 py-4 mb-3">
+          <div className="font-bold">Gtech Global <span className="text-violet-400">School Management</span></div>
+          <div className="text-[10px] text-faint mt-1">One console for schools & result PINs</div>
         </div>
-        {TABS.map((item) => (
-          <button key={item.id} onClick={() => selectTab(item.id)}
-            className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm transition ${tab === item.id ? 'bg-violet-500/10 text-violet-300' : 'text-muted hover:text-white hover:bg-white/[0.04]'}`}>
-            <item.icon className="w-4 h-4" /> {item.label}
-          </button>
-        ))}
+        <nav className="space-y-4">
+          {GROUPS.map((group) => (
+            <div key={group.label}>
+              <div className="px-3 mb-1 text-[10px] uppercase tracking-wider text-faint">{group.label}</div>
+              <div className="space-y-1">
+                {group.items.map((item) => (
+                  <button key={item.id} onClick={() => selectTab(item.id as Tab)}
+                    className={`w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm transition ${tab === item.id ? 'bg-violet-500/10 text-violet-300' : 'text-muted hover:text-white hover:bg-white/[0.04]'}`}>
+                    <item.icon className="w-4 h-4" /> {item.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ))}
+        </nav>
         <div className="pt-4 mt-4 border-t border-white/[0.06]">
           <button onClick={logout} className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm text-muted hover:text-white hover:bg-white/[0.04]">
             <LogOut className="w-4 h-4" /> Sign out
           </button>
         </div>
       </aside>
+      )}
 
-      <main className="flex-1 min-w-0 px-4 md:px-8 py-8">
+      <main className={embedded ? 'min-w-0' : 'flex-1 min-w-0 px-4 md:px-8 py-8'}>
         <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
           <div>
-            <h1 className="text-2xl font-bold">{TABS.find((t) => t.id === tab)?.label}</h1>
-            <p className="text-xs text-muted mt-1">Manage acquisition, projects and school integrations.</p>
+            <h1 className={embedded ? 'text-lg font-bold' : 'text-2xl font-bold'}>{TABS.find((t) => t.id === tab)?.label}</h1>
+            <p className="text-xs text-muted mt-1">Onboard schools, deliver projects, and sell result-checking PINs from one place.</p>
           </div>
-          <div className="flex gap-2">
+          <div className="flex items-center gap-2">
+            {embedded && (
+              <select
+                value={tab}
+                onChange={(e) => selectTab(e.target.value as Tab)}
+                className="px-3 py-2 rounded-lg bg-surface border border-white/[0.08] text-xs text-white"
+                aria-label="School Management section"
+              >
+                {GROUPS.map((group) => (
+                  <optgroup key={group.label} label={group.label}>
+                    {group.items.map((item) => (
+                      <option key={item.id} value={item.id}>{item.label}</option>
+                    ))}
+                  </optgroup>
+                ))}
+              </select>
+            )}
             <button onClick={load} className="btn btn-outline !py-2 !px-4"><RefreshCw className="w-4 h-4" /> Refresh</button>
-            <button onClick={logout} className="btn btn-outline !py-2 !px-4 lg:hidden"><LogOut className="w-4 h-4" /></button>
+            {!embedded && <button onClick={logout} className="btn btn-outline !py-2 !px-4 lg:hidden"><LogOut className="w-4 h-4" /></button>}
           </div>
         </div>
 
+        {!embedded && (
         <div className="flex lg:hidden gap-2 overflow-x-auto mb-6 pb-2">
           {TABS.map((item) => (
-            <button key={item.id} onClick={() => selectTab(item.id)} className={`px-3 py-2 rounded-lg text-xs whitespace-nowrap ${tab === item.id ? 'bg-violet-500/20 text-violet-300' : 'bg-surface text-muted'}`}>
+            <button key={item.id} onClick={() => selectTab(item.id as Tab)} className={`px-3 py-2 rounded-lg text-xs whitespace-nowrap ${tab === item.id ? 'bg-violet-500/20 text-violet-300' : 'bg-surface text-muted'}`}>
               {item.label}
             </button>
           ))}
         </div>
+        )}
 
         {error && <div className="mb-4 flex items-center gap-2 text-sm text-red-400"><AlertCircle className="w-4 h-4" /> {error}</div>}
         {notice && <div className="mb-4 flex items-center gap-2 text-sm text-emerald-400"><CheckCircle2 className="w-4 h-4" /> {notice}</div>}
@@ -480,6 +589,38 @@ export default function SchoolClientsAdmin() {
                 ))}
                 {!data.overview?.recentApplications?.length && <p className="text-sm text-muted">No applications yet.</p>}
               </div>
+            </div>
+            <div className="card p-6">
+              <div className="flex items-center justify-between gap-2 mb-4">
+                <h2 className="font-semibold flex items-center gap-2"><KeyRound className="w-4 h-4 text-violet-300" /> Result PIN sales</h2>
+                <button onClick={() => selectTab('pins')} className="text-xs text-violet-300">Manage inventory</button>
+              </div>
+              {mpOverview ? (
+                <>
+                  <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-5">
+                    <Stat label="PIN revenue" value={money(mpOverview.pinRevenue || 0)} />
+                    <Stat label="PINs sold" value={mpOverview.pinsSold || 0} />
+                    <Stat label="Available PINs" value={mpOverview.availablePins || 0} />
+                    <Stat label="Pending orders" value={mpOverview.pendingOrders || 0} />
+                  </div>
+                  <div className="grid md:grid-cols-2 gap-5">
+                    <div>
+                      <h3 className="text-xs font-semibold text-faint uppercase tracking-wider mb-2">Sales by product</h3>
+                      {Object.entries(mpOverview.salesByProduct || {}).length === 0 ? <p className="text-sm text-faint">No sales yet</p> :
+                        Object.entries(mpOverview.salesByProduct || {}).map(([name, amount]) => (
+                          <div key={name} className="flex justify-between py-1.5 border-b border-white/[0.04] text-xs"><span className="text-muted">{name}</span><span>{money(Number(amount))}</span></div>
+                        ))}
+                    </div>
+                    <div>
+                      <h3 className="text-xs font-semibold text-faint uppercase tracking-wider mb-2">Sales by school</h3>
+                      {Object.entries(mpOverview.salesBySchool || {}).length === 0 ? <p className="text-sm text-faint">No school purchases yet</p> :
+                        Object.entries(mpOverview.salesBySchool || {}).map(([name, amount]) => (
+                          <div key={name} className="flex justify-between py-1.5 border-b border-white/[0.04] text-xs"><span className="text-muted">{name}</span><span>{money(Number(amount))}</span></div>
+                        ))}
+                    </div>
+                  </div>
+                </>
+              ) : <p className="text-sm text-muted">Marketplace data unavailable.</p>}
             </div>
           </div>
         )}
@@ -1008,6 +1149,139 @@ export default function SchoolClientsAdmin() {
           </div>
         )}
 
+        {tab === 'products' && (
+          <div className="space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="font-semibold">PIN products ({mpProducts.length})</h2>
+                <p className="text-xs text-muted mt-1">Result-checking PIN packs that schools buy from Gtech.</p>
+              </div>
+              <button onClick={() => setShowProductForm((v) => !v)} className="btn btn-primary !py-2 !px-4"><Plus className="w-4 h-4" /> Add product</button>
+            </div>
+            {showProductForm && (
+              <div className="card p-5 grid md:grid-cols-2 gap-3">
+                {([
+                  ['name', 'Name'], ['slug', 'Slug'], ['description', 'Description'],
+                  ['price', 'Price (NGN)'], ['minQty', 'Min qty'], ['maxQty', 'Max qty'],
+                  ['usageLimit', 'Usage limit'], ['session', 'Session'],
+                ] as const).map(([key, label]) => (
+                  <input key={key} className="px-3 py-2 rounded-lg bg-surface border border-white/[0.08] text-xs" placeholder={label}
+                    value={(productForm as any)[key]} onChange={(e) => setProductForm({ ...productForm, [key]: e.target.value })} />
+                ))}
+                <label className="md:col-span-2 flex items-center gap-2 text-xs text-muted">
+                  <input type="checkbox" checked={schoolOnly} onChange={(e) => setSchoolOnly(e.target.checked)} />
+                  School-only PIN pack (hidden from parent storefront)
+                </label>
+                <button disabled={busy} onClick={createProduct} className="btn btn-primary !py-2 !text-xs md:col-span-2">Create product</button>
+              </div>
+            )}
+            <div className="card overflow-hidden">
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-surface/60 text-faint uppercase tracking-wider"><tr><th className="p-3">Product</th><th className="p-3">Type</th><th className="p-3">Price</th><th className="p-3">Limits</th><th className="p-3">Status</th></tr></thead>
+                  <tbody>
+                    {mpProducts.map((p: any) => (
+                      <tr key={p.id} className="border-t border-white/[0.06]">
+                        <td className="p-3 font-medium">{p.name}</td>
+                        <td className="p-3 text-muted">{String(p.type || '').replace('DIGITAL_', '')}</td>
+                        <td className="p-3">{money(p.price)}</td>
+                        <td className="p-3 text-muted">{p.minQty}–{p.maxQty}</td>
+                        <td className="p-3"><span className={`text-[10px] px-2 py-1 rounded-full ${p.available ? 'bg-emerald-500/10 text-emerald-400' : 'bg-red-500/10 text-red-400'}`}>{p.available ? 'Active' : 'Inactive'}</span></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                {!mpProducts.length && <p className="p-5 text-sm text-muted">No products yet.</p>}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {tab === 'pins' && (
+          <div className="space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="font-semibold">PIN inventory</h2>
+                <p className="text-xs text-muted mt-1">Generate, monitor and revoke result-checking PINs.</p>
+              </div>
+              <button onClick={() => setShowBatchForm((v) => !v)} className="btn btn-primary !py-2 !px-4"><Plus className="w-4 h-4" /> Generate batch</button>
+            </div>
+            {showBatchForm && (
+              <div className="card p-5 grid md:grid-cols-2 gap-3">
+                {([
+                  ['name', 'Batch name'], ['count', 'Count'], ['session', 'Session'],
+                  ['usageLimit', 'Usage limit per PIN'], ['validityDays', 'Validity days'],
+                ] as const).map(([key, label]) => (
+                  <input key={key} className="px-3 py-2 rounded-lg bg-surface border border-white/[0.08] text-xs" placeholder={label}
+                    value={(batchForm as any)[key]} onChange={(e) => setBatchForm({ ...batchForm, [key]: e.target.value })} />
+                ))}
+                <button disabled={busy} onClick={generateBatch} className="btn btn-primary !py-2 !text-xs md:col-span-2">Generate PINs</button>
+              </div>
+            )}
+            <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
+              {['available', 'reserved', 'sold', 'redeemed', 'revoked'].map((s) => (
+                <div key={s} className="card p-4 text-center"><div className="text-2xl font-bold">{mpPins.filter((p: any) => p.status === s).length}</div><div className="text-[11px] text-muted capitalize">{s}</div></div>
+              ))}
+            </div>
+            <div className="card overflow-hidden">
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-surface/60 text-faint uppercase tracking-wider"><tr><th className="p-3">PIN</th><th className="p-3">Session</th><th className="p-3">Status</th><th className="p-3">Usage</th><th className="p-3"></th></tr></thead>
+                  <tbody>
+                    {mpPins.slice(0, 100).map((p: any) => (
+                      <tr key={p.id} className="border-t border-white/[0.06]">
+                        <td className="p-3 font-mono">{p.codeLast4}••••</td>
+                        <td className="p-3 text-muted">{p.session || '—'}</td>
+                        <td className="p-3 text-muted">{p.status}</td>
+                        <td className="p-3 text-muted">{p.usedCount}/{p.usageLimit}</td>
+                        <td className="p-3 text-right"><button disabled={busy || p.status === 'revoked'} onClick={() => revokePin(p.id)} className="text-red-400 text-[11px] disabled:opacity-30">Revoke</button></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                {!mpPins.length && <p className="p-5 text-sm text-muted">No PINs generated yet.</p>}
+              </div>
+            </div>
+            {mpBatches.length > 0 && (
+              <div className="card p-5">
+                <h3 className="font-semibold mb-3 text-sm">Recent batches</h3>
+                {mpBatches.map((b: any) => (
+                  <div key={b.id} className="flex justify-between py-2 text-xs border-b border-white/[0.04]"><span className="text-muted">{b.name}</span><span>{b.count} PINs · {dateLabel(b.createdAt)}</span></div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {tab === 'orders' && (
+          <div className="space-y-4">
+            <div>
+              <h2 className="font-semibold">PIN orders ({mpOrders.length})</h2>
+              <p className="text-xs text-muted mt-1">Purchases made through the school PIN storefront.</p>
+            </div>
+            <div className="card overflow-hidden">
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-surface/60 text-faint uppercase tracking-wider"><tr><th className="p-3">Reference</th><th className="p-3">Customer</th><th className="p-3">School</th><th className="p-3">Amount</th><th className="p-3">Payment</th><th className="p-3">Status</th></tr></thead>
+                  <tbody>
+                    {mpOrders.map((o: any) => (
+                      <tr key={o.id} className="border-t border-white/[0.06]">
+                        <td className="p-3 font-mono">{o.reference}</td>
+                        <td className="p-3 text-muted">{o.customer?.name}<br /><span className="text-faint">{o.customer?.email}</span></td>
+                        <td className="p-3 text-muted">{o.schoolName || 'Direct'}</td>
+                        <td className="p-3">{money(o.total)}</td>
+                        <td className="p-3"><span className={`text-[10px] px-2 py-1 rounded-full ${o.payment?.status === 'success' ? 'bg-emerald-500/10 text-emerald-400' : 'bg-amber-500/10 text-amber-400'}`}>{o.payment?.status}</span></td>
+                        <td className="p-3 text-muted">{o.status}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                {!mpOrders.length && <p className="p-5 text-sm text-muted">No orders yet.</p>}
+              </div>
+            </div>
+          </div>
+        )}
+
         {tab === 'settings' && (
           <div className="grid lg:grid-cols-2 gap-6">
             <div className="card p-5">
@@ -1061,7 +1335,7 @@ export default function SchoolClientsAdmin() {
             <div className="card p-5">
               <h2 className="font-semibold mb-3">Marketplace API access</h2>
               <p className="text-xs text-muted leading-relaxed">
-                School API keys are created and rotated here in Gtech Global Admin only. Use Clients →
+                School API keys are created and rotated in Gtech Global Admin only. Use Schools →
                 Connect or Rotate key to copy the key into the school's Greatpath backend
                 <code className="text-violet-300"> .env</code> as
                 <code className="text-violet-300"> GTECH_MARKETPLACE_API_KEY</code>. Copy the School ID

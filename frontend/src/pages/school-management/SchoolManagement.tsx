@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import {
   ArrowLeft, ArrowRight, Building2, Check, CheckCircle2, ChevronLeft, ChevronRight,
-  Copy, Download, Eye, EyeOff, FileText, GraduationCap, Loader2, Lock, Mail, Phone,
-  PlayCircle, RefreshCw, ShieldCheck, Sparkles, UploadCloud, UserRound, Video,
+  Copy, Download, Eye, EyeOff, FileText, GraduationCap, Loader2, Mail, Phone,
+  PlayCircle, RefreshCw, ShieldCheck, UploadCloud, UserRound, Video,
 } from 'lucide-react';
 import ChatBox from '../../components/ChatBox';
 import {
@@ -13,7 +13,6 @@ import {
 } from '../../lib/schools';
 
 type Mode = 'signin' | 'signup';
-type Interest = 'none' | 'interested' | 'not';
 
 const emptyProfile = {
   schoolName: '', contactName: '', phone: '', schoolEmail: '', schoolPhone: '',
@@ -138,37 +137,31 @@ function BrandMark({ logo, small = false }: { logo?: string; small?: boolean }) 
   );
 }
 
-function Header({ name, logo, email, onSignOut }: { name?: string; logo?: string; email?: string; onSignOut?: () => void }) {
+function AccountBar({ name, logo, email, onSignOut }: { name?: string; logo?: string; email?: string; onSignOut?: () => void }) {
   return (
-    <header className="sm-header">
-      <div className="sm-header-inner">
-        <div className="sm-brand">
-          <BrandMark logo={logo} small />
-          <div>
-            <p className="sm-brand-title">GTECH Global School Management</p>
-            <p className="sm-brand-subtitle">{name || email || 'Onboarding system'}</p>
-          </div>
-        </div>
-        <div className="sm-header-actions">
-          <Link to="/" className="sm-btn-ghost"><ArrowLeft className="h-3.5 w-3.5" /> Gtech home</Link>
-          {onSignOut && <button type="button" onClick={onSignOut} className="sm-btn-ghost">Sign out</button>}
+    <div className="sm-account-bar">
+      <div className="sm-brand">
+        <BrandMark logo={logo} small />
+        <div>
+          <p className="sm-brand-title">{name || 'Your school'}</p>
+          <p className="sm-brand-subtitle">{email || 'GTECH Global School Management'}</p>
         </div>
       </div>
-    </header>
+      {onSignOut && <button type="button" onClick={onSignOut} className="sm-btn-outline">Sign out</button>}
+    </div>
   );
 }
 
-export default function SchoolManagement() {
+export default function SchoolManagement({ initialMode }: { initialMode?: Mode }) {
+  const navigate = useNavigate();
   const [config, setConfig] = useState<PublicConfig | null>(null);
-  const [mode, setMode] = useState<Mode>('signup');
+  const [mode, setMode] = useState<Mode>(initialMode || 'signup');
+  const [launching, setLaunching] = useState<'onboard' | 'login' | null>(null);
   const [form, setForm] = useState({ contactName: '', schoolName: '', email: '', password: '', confirmPassword: '', phone: '' });
   const [logo, setLogo] = useState('');
   const [logoName, setLogoName] = useState('');
   const [session, setSession] = useState<any>(null);
   const [welcome, setWelcome] = useState<'signup' | 'signin' | null>(null);
-  const [interest, setInterest] = useState<Interest>('none');
-  const [videoFinished, setVideoFinished] = useState(false);
-  const [videoKey, setVideoKey] = useState(0);
   const [step, setStep] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -239,10 +232,8 @@ export default function SchoolManagement() {
   }, []);
 
   useEffect(() => {
-    if (!config) return;
-    const onboardingVideo = config.onboardingVideo;
-    setVideoFinished(!onboardingVideo?.landscapeUrl && !onboardingVideo?.portraitUrl);
-  }, [config]);
+    if (initialMode) setMode(initialMode);
+  }, [initialMode]);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -331,7 +322,7 @@ export default function SchoolManagement() {
       setClientToken(data.token);
       setSession(data);
       setWelcome(mode);
-      setInterest('none');
+      navigate('/school-management');
       const profileDoc = (data.onboarding || []).find((d: any) => d.section === 'school_profile');
       setProfile((current) => ({
         ...current,
@@ -493,8 +484,6 @@ export default function SchoolManagement() {
     clearClientToken();
     setSession(null);
     setWelcome(null);
-    setInterest('none');
-    setVideoFinished(false);
     setStep(0);
     setError('');
     setClasses([]);
@@ -508,10 +497,10 @@ export default function SchoolManagement() {
     setSubjects('');
   }
 
-  function replayDemo() {
-    setInterest('none');
-    setVideoFinished(false);
-    setVideoKey((current) => current + 1);
+  function openAuth(target: 'onboard' | 'login') {
+    setError('');
+    setLaunching(target);
+    window.setTimeout(() => navigate(`/school-management/${target}`), 400);
   }
 
   if (authChecking) {
@@ -528,191 +517,154 @@ export default function SchoolManagement() {
   const downloads = onboardingVideo?.downloads || [];
 
   if (!session) {
-    return (
-      <div className="sm-root">
-        <Header />
-        <main className="sm-shell">
-          {interest === 'not' ? (
-            <section className="sm-card sm-center sm-not-interested">
-              <span className="sm-success-icon"><CheckCircle2 className="h-7 w-7" /></span>
-              <h1 className="sm-title">Thank you for watching.</h1>
-              <p className="sm-lead">
-                We appreciate your interest in learning about GTECH Global School Management. You can
-                return any time to watch the demo again and decide if you would like to proceed.
-              </p>
-              <button type="button" onClick={replayDemo} className="sm-btn-outline"><PlayCircle className="h-4 w-4" /> Watch again</button>
-            </section>
-          ) : (
+    const authCard = (
+      <section className="sm-card sm-auth">
+        <div className="sm-section-heading">
+          <div>
+            <span className="sm-eyebrow sm-eyebrow-blue">Get started</span>
+            <h2 className="sm-section-title">{mode === 'signup' ? 'Create your school account' : 'Sign in to your account'}</h2>
+            <p className="sm-muted">
+              {mode === 'signup'
+                ? 'Your logo and school name will be used on your customized agreement.'
+                : 'Welcome back. Sign in to continue your onboarding.'}
+            </p>
+          </div>
+        </div>
+
+        <form onSubmit={submitAuth} className="sm-form-grid">
+          {mode === 'signup' && (
             <>
-              <section className="sm-hero">
-                <div>
-                  <span className="sm-eyebrow"><Sparkles className="h-3.5 w-3.5" /> School Management Onboarding</span>
-                  <h1 className="sm-title">
-                    Welcome to GTECH Global School Management. Glad to have you here.
-                  </h1>
-                  <p className="sm-lead">
-                    We guide you step by step through your school’s customized management platform,
-                    from agreement and branding to setup, payments and handover.
-                  </p>
-                  <div className="sm-hero-grid">
-                    {[
-                      { icon: Building2, title: 'Your school, your identity', text: 'Upload your logo and details so every document is customized.' },
-                      { icon: FileText, title: 'Clear agreement', text: 'Review and accept a school-specific development agreement.' },
-                      { icon: ShieldCheck, title: 'Guided setup', text: 'Follow a simple onboarding checklist from start to finish.' },
-                    ].map((item) => (
-                      <div key={item.title} className="sm-card-soft">
-                        <item.icon className="h-5 w-5" />
-                        <p className="sm-card-title">{item.title}</p>
-                        <p className="sm-small">{item.text}</p>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              </section>
-
-              <section className="sm-card sm-video-card">
-                <div className="sm-section-heading">
-                  <div>
-                    <span className="sm-eyebrow sm-eyebrow-blue"><Video className="h-3.5 w-3.5" /> Short overview</span>
-                    <h2 className="sm-section-title">{onboardingVideo?.title || 'GTECH Global School Management demo'}</h2>
-                    <p className="sm-muted">
-                      {onboardingVideo?.description || 'Please watch our short demo of what we will be building.'}
-                    </p>
-                  </div>
-                  <span className="sm-private-chip"><Lock className="h-3.5 w-3.5" /> Private hosted video</span>
-                </div>
-
-                <div className={portraitUrl ? 'sm-video-grid' : ''}>
-                  <div className="sm-video-panel">
-                    {landscapeUrl ? (
-                      <video
-                        key={`landscape-${videoKey}`}
-                        className="sm-video"
-                        controls
-                        playsInline
-                        preload="metadata"
-                        poster={onboardingVideo?.posterUrl || undefined}
-                        onEnded={() => setVideoFinished(true)}
-                      >
-                        <source src={landscapeUrl} type="video/mp4" />
-                      </video>
-                    ) : (
-                      <div className="sm-video-placeholder">
-                        <PlayCircle className="h-10 w-10" />
-                        <p>Landscape demo video will appear here.</p>
-                      </div>
-                    )}
-                    <p className="sm-video-caption">Landscape overview</p>
-                  </div>
-                  {portraitUrl && (
-                    <div className="sm-video-panel sm-video-panel-portrait">
-                      <video
-                        key={`portrait-${videoKey}`}
-                        className="sm-video sm-video-short"
-                        controls
-                        playsInline
-                        preload="metadata"
-                        poster={onboardingVideo?.posterUrl || undefined}
-                        onEnded={() => setVideoFinished(true)}
-                      >
-                        <source src={portraitUrl} type="video/mp4" />
-                      </video>
-                      <p className="sm-video-caption">Portrait shorts view</p>
-                    </div>
-                  )}
-                </div>
-
-                {downloads.length > 0 && (
-                  <div className="sm-downloads">
-                    <span className="sm-small sm-semibold">Download demo</span>
-                    <div className="sm-download-buttons">
-                      {downloads.map((item, index) => (
-                        <a key={`${item.url}-${index}`} href={item.url} download className="sm-download-btn" target="_blank" rel="noreferrer">
-                          <Download className="h-3.5 w-3.5" /> {item.label || item.quality || `Quality ${index + 1}`}
-                        </a>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                {videoFinished ? (
-                  <div className="sm-interest">
-                    <div>
-                      <p className="sm-semibold">Would you like to continue with onboarding?</p>
-                      <p className="sm-small">Choose an option after watching the demo.</p>
-                    </div>
-                    <div className="sm-interest-actions">
-                      <button type="button" onClick={() => { setInterest('interested'); setMode('signup'); setError(''); }} className="sm-btn">
-                        I am interested <ArrowRight className="h-4 w-4" />
-                      </button>
-                      <button type="button" onClick={() => setInterest('not')} className="sm-btn-outline">
-                        I am not interested
-                      </button>
-                    </div>
-                  </div>
-                ) : (
-                  <p className="sm-video-note"><PlayCircle className="h-4 w-4" /> Watch the video to continue.</p>
-                )}
-              </section>
-
-              {interest === 'interested' && (
-                <section className="sm-card sm-auth">
-                  <div className="sm-section-heading">
-                    <div>
-                      <span className="sm-eyebrow sm-eyebrow-blue">Get started</span>
-                      <h2 className="sm-section-title">Create your school account</h2>
-                      <p className="sm-muted">Your logo and school name will be used on your customized agreement.</p>
-                    </div>
-                  </div>
-
-                  <div className="sm-tabs">
-                    {(['signup', 'signin'] as Mode[]).map((item) => (
-                      <button
-                        key={item}
-                        type="button"
-                        onClick={() => { setMode(item); setError(''); }}
-                        className={mode === item ? 'sm-tab sm-tab-active' : 'sm-tab'}
-                      >
-                        {item === 'signup' ? 'Create account' : 'Sign in'}
-                      </button>
-                    ))}
-                  </div>
-
-                  <form onSubmit={submitAuth} className="sm-form-grid">
-                    {mode === 'signup' && (
-                      <>
-                        <Field label="Your full name" value={form.contactName} onChange={(v) => setForm({ ...form, contactName: v })} placeholder="Administrator name" required />
-                        <Field label="School name" value={form.schoolName} onChange={(v) => setForm({ ...form, schoolName: v })} placeholder="Greatpath Academy" required />
-                        <Field label="Phone number (WhatsApp preferred)" value={form.phone} onChange={(v) => setForm({ ...form, phone: v })} placeholder="+234 801 234 5678" required />
-                        <div className="sm-field sm-field-wide">
-                          <span className="sm-field-label">School logo *</span>
-                          <label className="sm-logo-upload">
-                            <input type="file" accept="image/png,image/jpeg,image/webp" onChange={(event) => handleLogo(event.target.files?.[0])} />
-                            <BrandMark logo={logo} small />
-                            <span>
-                              <span className="sm-semibold">{logoName || 'Upload school logo'}</span>
-                              <span className="sm-small">PNG, JPG or WEBP · Max 2MB</span>
-                            </span>
-                            <UploadCloud className="h-4 w-4" />
-                          </label>
-                        </div>
-                      </>
-                    )}
-                    <Field label="Email address" type="email" value={form.email} onChange={(v) => setForm({ ...form, email: v })} placeholder="admin@school.edu.ng" required />
-                    <PasswordField label="Password" value={form.password} onChange={(v) => setForm({ ...form, password: v })} placeholder="At least 8 characters" required />
-                    {mode === 'signup' && <PasswordField label="Confirm password" value={form.confirmPassword} onChange={(v) => setForm({ ...form, confirmPassword: v })} placeholder="Re-enter password" required />}
-                    {error && <p className="sm-error sm-field-wide">{error}</p>}
-                    <div className="sm-field-wide sm-form-actions">
-                      <button type="submit" disabled={busy} className="sm-btn">
-                        {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <ArrowRight className="h-4 w-4" />}
-                        {mode === 'signup' ? 'Create account and continue' : 'Sign in to dashboard'}
-                      </button>
-                    </div>
-                  </form>
-                </section>
-              )}
+              <Field label="Your full name" value={form.contactName} onChange={(v) => setForm({ ...form, contactName: v })} placeholder="Administrator name" required />
+              <Field label="School name" value={form.schoolName} onChange={(v) => setForm({ ...form, schoolName: v })} placeholder="Greatpath Academy" required />
+              <Field label="Phone number (WhatsApp preferred)" value={form.phone} onChange={(v) => setForm({ ...form, phone: v })} placeholder="+234 801 234 5678" required />
+              <div className="sm-field sm-field-wide">
+                <span className="sm-field-label">School logo *</span>
+                <label className="sm-logo-upload">
+                  <input type="file" accept="image/png,image/jpeg,image/webp" onChange={(event) => handleLogo(event.target.files?.[0])} />
+                  <BrandMark logo={logo} small />
+                  <span>
+                    <span className="sm-semibold">{logoName || 'Upload school logo'}</span>
+                    <span className="sm-small">PNG, JPG or WEBP · Max 2MB</span>
+                  </span>
+                  <UploadCloud className="h-4 w-4" />
+                </label>
+              </div>
             </>
           )}
+          <Field label="Email address" type="email" value={form.email} onChange={(v) => setForm({ ...form, email: v })} placeholder="admin@school.edu.ng" required />
+          <PasswordField label="Password" value={form.password} onChange={(v) => setForm({ ...form, password: v })} placeholder="At least 8 characters" required />
+          {mode === 'signup' && <PasswordField label="Confirm password" value={form.confirmPassword} onChange={(v) => setForm({ ...form, confirmPassword: v })} placeholder="Re-enter password" required />}
+          {error && <p className="sm-error sm-field-wide">{error}</p>}
+          <div className="sm-field-wide sm-form-actions">
+            <button type="submit" disabled={busy} className="sm-btn">
+              {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <ArrowRight className="h-4 w-4" />}
+              {mode === 'signup' ? 'Create account and continue' : 'Sign in to dashboard'}
+            </button>
+          </div>
+        </form>
+      </section>
+    );
+
+    if (initialMode) {
+      return (
+        <div className="sm-root">
+          <main className="sm-shell sm-auth-page">
+            <button type="button" onClick={() => navigate('/school-management')} className="sm-back-link">
+              <ArrowLeft className="h-4 w-4" /> Back to onboarding
+            </button>
+            {authCard}
+          </main>
+        </div>
+      );
+    }
+
+    return (
+      <div className="sm-root">
+        <main className="sm-shell">
+          <section className="sm-hero">
+            <div className="sm-welcome">
+              <p className="sm-welcome-kicker">Welcome to</p>
+              <h1 className="sm-welcome-title">School Management Onboarding</h1>
+              <p className="sm-welcome-powered">Powered by <strong>Gtech Global</strong></p>
+              <p className="sm-lead">
+                We guide you step by step through your school’s customized management platform.
+              </p>
+            </div>
+          </section>
+
+          <section className="sm-card sm-video-card">
+            <p className="sm-video-instruction">
+              A quick overview of the school management system being built by Gtech Global. Watch before proceeding with onboarding.
+            </p>
+
+            <div className={portraitUrl ? 'sm-video-grid' : ''}>
+              <div className="sm-video-panel">
+                {landscapeUrl ? (
+                  <video
+                    className="sm-video"
+                    controls
+                    playsInline
+                    preload="metadata"
+                    poster={onboardingVideo?.posterUrl || undefined}
+                  >
+                    <source src={landscapeUrl} type="video/mp4" />
+                  </video>
+                ) : (
+                  <div className="sm-video-placeholder">
+                    <PlayCircle className="h-10 w-10" />
+                    <p>Landscape demo video will appear here.</p>
+                  </div>
+                )}
+              </div>
+              {portraitUrl && (
+                <div className="sm-video-panel sm-video-panel-portrait">
+                  <video
+                    className="sm-video sm-video-short"
+                    controls
+                    playsInline
+                    preload="metadata"
+                    poster={onboardingVideo?.posterUrl || undefined}
+                  >
+                    <source src={portraitUrl} type="video/mp4" />
+                  </video>
+                </div>
+              )}
+            </div>
+
+            {downloads.length > 0 && (
+              <div className="sm-downloads">
+                <span className="sm-small sm-semibold">Download demo</span>
+                <div className="sm-download-buttons">
+                  {downloads.map((item, index) => (
+                    <a key={`${item.url}-${index}`} href={item.url} download className="sm-download-btn" target="_blank" rel="noreferrer">
+                      <Download className="h-3.5 w-3.5" /> {item.label || item.quality || `Quality ${index + 1}`}
+                    </a>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <div className="sm-video-actions">
+              <button
+                type="button"
+                onClick={() => openAuth('onboard')}
+                disabled={launching !== null}
+                className="sm-btn sm-btn-sm"
+              >
+                {launching === 'onboard' ? <Loader2 className="h-4 w-4 animate-spin" /> : <ArrowRight className="h-4 w-4" />}
+                {launching === 'onboard' ? 'Opening...' : 'Get onboard'}
+              </button>
+              <button
+                type="button"
+                onClick={() => openAuth('login')}
+                disabled={launching !== null}
+                className="sm-btn-outline sm-btn-sm"
+              >
+                {launching === 'login' && <Loader2 className="h-4 w-4 animate-spin" />}
+                {launching === 'login' ? 'Opening...' : 'Login'}
+              </button>
+            </div>
+          </section>
         </main>
       </div>
     );
@@ -723,8 +675,8 @@ export default function SchoolManagement() {
     const schoolName = session.client?.schoolName || 'your school';
     return (
       <div className="sm-root">
-        <Header name={session.client?.schoolName} logo={session.client?.logo} email={session.client?.email} onSignOut={signOut} />
         <main className="sm-shell sm-dashboard">
+          <AccountBar name={session.client?.schoolName} logo={session.client?.logo} email={session.client?.email} onSignOut={signOut} />
           <section className="sm-card sm-dashboard-hero">
             <div className="sm-dashboard-brand">
               <BrandMark logo={session.client?.logo} />
@@ -775,8 +727,8 @@ export default function SchoolManagement() {
 
   return (
     <div className="sm-root">
-      <Header name={session.client?.schoolName} logo={session.client?.logo} email={session.client?.email} onSignOut={signOut} />
       <main className="sm-shell">
+        <AccountBar name={session.client?.schoolName} logo={session.client?.logo} email={session.client?.email} onSignOut={signOut} />
         <div className="sm-steps">
           {steps.map((label, index) => (
             <div key={label} className={index === step ? 'sm-step sm-step-active' : index < step ? 'sm-step sm-step-done' : 'sm-step'}>
