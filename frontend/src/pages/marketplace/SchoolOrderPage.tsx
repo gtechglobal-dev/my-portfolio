@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   CheckCircle2,
-  KeyRound,
   Loader2,
   Lock,
   ShieldCheck,
@@ -204,77 +203,30 @@ const SchoolOrderPage = ({ callback = false }: { callback?: boolean }) => {
         )}
 
         {(status === 'ready' || status === 'paying') && checkout && (
-          <div className="pin-shop__layout">
-            <section className="pin-shop__intro">
-              <div className="pin-shop__identity">
-                <img className="pin-shop__identity-logo" src="/gtechlogo.png" alt="Gtech Global" />
-                <div>
-                  <span className="pin-shop__eyebrow">Gtech Global</span>
-                  <h1>Result PIN checkout</h1>
-                  <p className="pin-shop__lede">Securely purchase PINs for your school. They are delivered to your vault after payment.</p>
-                </div>
+          <section className="pin-shop__card" aria-label="Order summary">
+            <div className="pin-shop__product pin-shop__product--simple">
+              <div>
+                <span className="pin-shop__eyebrow">Order</span>
+                <h2>{checkout.productName || 'Result Checking PIN'}</h2>
+                <p>For {checkout.customerName || 'your school'} · {quantity} PIN{quantity === 1 ? '' : 's'}</p>
               </div>
+            </div>
 
-              <div className="pin-shop__product">
-                <span className="pin-shop__product-icon"><KeyRound size={24} /></span>
-                <div>
-                  <span className="pin-shop__eyebrow">Order</span>
-                  <h2>{checkout.productName}</h2>
-                  <p>For {checkout.customerName || 'your school'} · {quantity} PIN{quantity === 1 ? '' : 's'}</p>
-                </div>
-              </div>
+            <div className="pin-shop__totals">
+              <div><span>Quantity</span><strong>{quantity}</strong></div>
+              <div><span>Unit price</span><strong>{money(checkout.unitPrice)}</strong></div>
+              <div className="pin-shop__total"><span>Total</span><strong>{money(checkout.unitPrice * quantity)}</strong></div>
+            </div>
 
-              <div className="pin-shop__highlights">
-                <div><ShieldCheck size={16} /><span>Secure Paystack payment</span></div>
-                <div><Lock size={16} /><span>4 checks per PIN</span></div>
-                <div><CheckCircle2 size={16} /><span>Instant vault delivery</span></div>
-              </div>
+            <button className="pin-shop__button" type="button" onClick={handlePay} disabled={status === 'paying'}>
+              {status === 'paying' ? <Loader2 className="pin-shop__spin" size={17} /> : <Lock size={16} />}
+              {status === 'paying' ? 'Opening secure payment...' : 'Pay securely'}
+            </button>
 
-              <div className="pin-shop__mobile-summary">
-                <div className="pin-shop__cart-head">
-                  <span>Order summary</span>
-                  <span className="pin-shop__ref">{checkout.reference}</span>
-                </div>
-                <div className="pin-shop__totals">
-                  <div><span>PINs</span><strong>{quantity}</strong></div>
-                  <div><span>Unit price</span><strong>{money(checkout.unitPrice)}</strong></div>
-                  <div className="pin-shop__total"><span>Total</span><strong>{money(checkout.unitPrice * quantity)}</strong></div>
-                </div>
-                <button className="pin-shop__button" type="button" onClick={handlePay} disabled={status === 'paying'}>
-                  {status === 'paying' ? <Loader2 className="pin-shop__spin" size={17} /> : <Lock size={16} />}
-                  {status === 'paying' ? 'Opening secure payment...' : 'Pay securely'}
-                </button>
-                <p className="pin-shop__note">
-                  {message || 'Payment opens securely. Your PINs are added automatically after confirmation.'}
-                </p>
-                <div className="pin-shop__payment-mark"><ShieldCheck size={15} /> Secured by Paystack</div>
-              </div>
-            </section>
-
-            <aside className="pin-shop__cart">
-              <div className="pin-shop__cart-head">
-                <span>Order summary</span>
-                <span className="pin-shop__ref">{checkout.reference}</span>
-              </div>
-
-              <div className="pin-shop__totals">
-                <div><span>School</span><strong>{checkout.customerName || 'School'}</strong></div>
-                <div><span>PINs</span><strong>{quantity}</strong></div>
-                <div><span>Unit price</span><strong>{money(checkout.unitPrice)}</strong></div>
-                <div className="pin-shop__total"><span>Total</span><strong>{money(checkout.unitPrice * quantity)}</strong></div>
-              </div>
-
-              <button className="pin-shop__button" type="button" onClick={handlePay} disabled={status === 'paying'}>
-                {status === 'paying' ? <Loader2 className="pin-shop__spin" size={17} /> : <Lock size={16} />}
-                {status === 'paying' ? 'Opening secure payment...' : 'Pay securely'}
-              </button>
-
-              <p className="pin-shop__note">
-                {message || 'Payment opens securely. Your PINs are added automatically after confirmation.'}
-              </p>
-              <div className="pin-shop__payment-mark"><ShieldCheck size={15} /> Secured by Paystack</div>
-            </aside>
-          </div>
+            <p className="pin-shop__note">
+              {message || 'Secure Paystack payment. PINs are added to your vault after confirmation.'}
+            </p>
+          </section>
         )}
       </main>
     </div>
