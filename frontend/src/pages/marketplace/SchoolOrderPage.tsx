@@ -91,18 +91,14 @@ const SchoolOrderPage = ({ callback = false }: { callback?: boolean }) => {
           const complete = { ...(refreshed || order), returnSignature: (refreshed || order).returnSignature || order.returnSignature };
           setCheckout(complete);
           notifyParent(complete);
-          if (window.opener && !isEmbedded) {
+          if (isEmbedded || (window.opener && !isEmbedded)) {
             setStatus('success');
-            setMessage('Payment confirmed. Your PINs are now in your school vault.');
-            window.setTimeout(() => window.close(), 1200);
+            setMessage('Payment confirmed. Your PINs are now in your school vault. You can download your receipt below.');
             return;
           }
-          if (isEmbedded) {
-            setStatus('success');
-            setMessage('Payment confirmed. Your PINs are now in your school vault.');
-            return;
-          }
-          returnWithPinOrder(complete);
+          // Standalone redirect flow: show receipt first, then let user return.
+          setStatus('success');
+          setMessage('Payment confirmed. Your PINs are now in your school vault. You can download your receipt below.');
           return;
         }
 
@@ -195,10 +191,22 @@ const SchoolOrderPage = ({ callback = false }: { callback?: boolean }) => {
             <CheckCircle2 size={42} />
             <h1>Payment confirmed</h1>
             <p>{message}</p>
-            {!isEmbedded && checkout && (
-              <button className="pin-shop__button" type="button" onClick={() => returnWithPinOrder(checkout)}>
-                Back to my school
-              </button>
+            {checkout && (
+              <div style={{display:'flex',gap:10,flexWrap:'wrap',justifyContent:'center',marginTop:8}}>
+                <a className="pin-shop__button" href={apiUrl(`/api/marketplace/school/checkout/${encodeURIComponent(checkout.reference)}/receipt`)} target="_blank" rel="noreferrer">
+                  Download receipt
+                </a>
+                {!isEmbedded && !window.opener && (
+                  <button className="pin-shop__button pin-shop__button--soft" type="button" onClick={() => returnWithPinOrder(checkout)}>
+                    Back to my school
+                  </button>
+                )}
+                {window.opener && !window.opener.closed && (
+                  <button className="pin-shop__button pin-shop__button--soft" type="button" onClick={() => window.close()}>
+                    Close window
+                  </button>
+                )}
+              </div>
             )}
           </section>
         )}
@@ -230,19 +238,7 @@ const SchoolOrderPage = ({ callback = false }: { callback?: boolean }) => {
           </section>
         )}
 
-        {status === 'success' && checkout && (
-          <section className="pin-shop__card pin-shop__card--receipt" aria-label="Receipt">
-            <div className="pin-shop__totals">
-              <div><span>Reference</span><strong>{checkout.reference}</strong></div>
-              <div><span>School</span><strong>{checkout.customerName}</strong></div>
-              <div><span>PINs</span><strong>{checkout.quantity}</strong></div>
-              <div className="pin-shop__total"><span>Total paid</span><strong>{money(checkout.total || checkout.unitPrice * checkout.quantity)}</strong></div>
-            </div>
-            <a className="pin-shop__button" href={apiUrl(`/api/marketplace/school/checkout/${encodeURIComponent(checkout.reference)}/receipt`)} target="_blank" rel="noreferrer">
-              Download receipt
-            </a>
-          </section>
-        )}
+
       </main>
     </div>
   );
