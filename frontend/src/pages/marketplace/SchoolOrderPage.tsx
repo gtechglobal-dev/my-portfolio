@@ -8,6 +8,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { getSchoolCheckout, startSchoolPayment, verifyPayment } from '../../lib/marketplace';
+import { apiUrl } from '../../lib/api';
 import type { SchoolCheckout } from '../../lib/marketplace';
 
 type Status = 'loading' | 'ready' | 'paying' | 'success' | 'failed';
@@ -226,6 +227,20 @@ const SchoolOrderPage = ({ callback = false }: { callback?: boolean }) => {
             <p className="pin-shop__note">
               {message || 'Secure Paystack payment. PINs are added to your vault after confirmation.'}
             </p>
+          </section>
+        )}
+
+        {status === 'success' && checkout && (
+          <section className="pin-shop__card pin-shop__card--receipt" aria-label="Receipt">
+            <div className="pin-shop__totals">
+              <div><span>Reference</span><strong>{checkout.reference}</strong></div>
+              <div><span>School</span><strong>{checkout.customerName}</strong></div>
+              <div><span>PINs</span><strong>{checkout.quantity}</strong></div>
+              <div className="pin-shop__total"><span>Total paid</span><strong>{money(checkout.total || checkout.unitPrice * checkout.quantity)}</strong></div>
+            </div>
+            <a className="pin-shop__button" href={apiUrl(`/api/marketplace/school/checkout/${encodeURIComponent(checkout.reference)}/receipt`)} target="_blank" rel="noreferrer">
+              Download receipt
+            </a>
           </section>
         )}
       </main>

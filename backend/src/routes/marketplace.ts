@@ -456,32 +456,101 @@ router.post('/school/orders', authenticateSchool, async (req: SchoolAuthRequest,
   }
 });
 
+const presentSchoolCheckout = (order: any) => ({
+  reference: order.reference,
+  paymentReference: order.payment.reference,
+  seller: 'Gtech Global',
+  productName: order.items[0]?.name || '',
+  quantity: order.quantity,
+  unitPrice: order.unitPrice,
+  total: order.total,
+  currency: order.currency || 'NGN',
+  customerName: order.customer.name,
+  customerEmail: order.customer.email,
+  paymentStatus: order.payment.status,
+  paidAt: order.payment.paidAt || order.fulfilment?.deliveredAt || null,
+  createdAt: order.createdAt,
+  returnUrl: order.returnUrl || null,
+  returnSignature: order.delivery?.secret ? orderReturnSignature(order.delivery.secret, order.reference) : '',
+  status: order.status,
+});
+
 router.get('/school/checkout/:ref', async (req: Request, res: Response) => {
   try {
     const order = await getOrder(req.params.ref) || await getOrderByPaymentReference(req.params.ref);
     if (!order || order.delivery?.mode !== 'school_stock') {
       return res.status(404).json({ error: 'Order not found' });
     }
-    res.json({
-      order: {
-        reference: order.reference,
-        paymentReference: order.payment.reference,
-        seller: 'Gtech Global',
-        productName: order.items[0]?.name || '',
-        quantity: order.quantity,
-        unitPrice: order.unitPrice,
-        total: order.total,
-        currency: order.currency,
-        customerName: order.customer.name,
-        customerEmail: order.customer.email,
-        paymentStatus: order.payment.status,
-        returnUrl: order.returnUrl || null,
-        returnSignature: order.delivery?.secret ? orderReturnSignature(order.delivery.secret, order.reference) : '',
-        status: order.status,
-      },
-    });
+    res.json({ order: presentSchoolCheckout(order) });
   } catch {
     res.status(500).json({ error: 'Failed to load order' });
+  }
+});
+
+router.get('/school/checkout/:ref/receipt', async (req: Request, res: Response) => {
+  try {
+    const order = await getOrder(req.params.ref) || await getOrderByPaymentReference(req.params.ref);
+    if (!order || order.delivery?.mode !== 'school_stock') {
+      return res.status(404).json({ error: 'Order not found' });
+    }
+    const o = presentSchoolCheckout(order);
+    const amount = (o.total || 0).toLocaleString('en-NG');
+    const paid = o.paidAt ? new Date(o.paidAt).toLocaleString('en-GB') : 'Pending';
+    const created = o.createdAt ? new Date(o.createdAt).toLocaleString('en-GB') : '';
+    const esc = (v: any) => String(v ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+    const html = `<!doctype html><html><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Gtech PIN Purchase Receipt ${esc(o.reference)}</title>
+<style>
+  body{font-family:Arial,sans-serif;background:#f6f8fb;color:#122033;margin:0;padding:24px}
+  .card{max-width:760px;margin:0 auto;background:#fff;border:1px solid #dbe3ee;border-radius:16px;overflow:hidden}
+  .head{padding:24px 28px;background:#0b2f4a;color:#fff;display:flex;justify-content:space-between;gap:16px;align-items:flex-start}
+  .head h1{margin:0;font-size:22px}.head p{margin:6px 0 0;opacity:.85}
+  .badge{background:#dcfce7;color:#166534;padding:8px 12px;border-radius:999px;font-weight:700;font-size:12px;white-space:nowrap}
+  .badge.pending{background:#fef3c7;color:#92400e}
+  .body{padding:28px}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:14px 24px;margin:18px 0}
+  .label{font-size:12px;color:#64748b;text-transform:uppercase;letter-spacing:.04em}
+  .value{margin-top:4px;font-weight:600}
+  table{width:100%;border-collapse:collapse;margin-top:18px}
+  th,td{padding:12px 10px;border-bottom:1px solid #e6ebf2;text-align:left}
+  th{font-size:12px;color:#64748b;text-transform:uppercase;letter-spacing:.04em}
+  .total td{font-size:18px;font-weight:800;border-bottom:none;padding-top:16px}
+  .foot{margin-top:24px;padding-top:16px;border-top:1px solid #e6ebf2;color:#64748b;font-size:12px;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+  .actions{margin-top:20px}
+  button,.btn{display:inline-block;background:#0b2f4a;color:#fff;border:none;padding:10px 16px;border-radius:10px;font-weight:700;cursor:pointer;text-decoration:none}
+  @media print{body{background:#fff;padding:0}.card{border:none}.actions{display:none}}
+  @media (max-width:640px){.grid{grid-template-columns:1fr}.head{flex-direction:column}}
+</style></head><body>
+  <div class="card">
+    <div class="head">
+      <div><h1>Gtech Global</h1><p>Result PIN Purchase Receipt</p></div>
+      <div class="badge ${o.paymentStatus==='success'?'':'pending'}">${o.paymentStatus==='success'?'PAYMENT CONFIRMED':'PAYMENT PENDING'}</div>
+    </div>
+    <div class="body">
+      <div class="grid">
+        <div><div class="label">Receipt / Order reference</div><div class="value">${esc(o.reference)}</div></div>
+        <div><div class="label">Payment reference</div><div class="value">${esc(o.paymentReference)}</div></div>
+        <div><div class="label">School / Customer</div><div class="value">${esc(o.customerName)}</div></div>
+        <div><div class="label">Email</div><div class="value">${esc(o.customerEmail || 'N/A')}</div></div>
+        <div><div class="label">Date created</div><div class="value">${esc(created)}</div></div>
+        <div><div class="label">Date paid</div><div class="value">${esc(paid)}</div></div>
+      </div>
+      <table>
+        <thead><tr><th>Item</th><th>Qty</th><th>Unit price</th><th>Amount</th></tr></thead>
+        <tbody>
+          <tr><td>${esc(o.productName || 'Result Checking PIN')}</td><td>${o.quantity}</td><td>${esc(o.currency)} ${(o.unitPrice||0).toLocaleString('en-NG')}</td><td>${esc(o.currency)} ${amount}</td></tr>
+          <tr class="total"><td colspan="3">Total paid</td><td>${esc(o.currency)} ${amount}</td></tr>
+        </tbody>
+      </table>
+      <div class="actions"><button onclick="window.print()">Download / Print receipt</button></div>
+      <div class="foot"><span>Gtech Global • School PIN checkout</span><span>This receipt confirms the payment record for this order.</span></div>
+    </div>
+  </div>
+</body></html>`;
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.send(html);
+  } catch {
+    res.status(500).json({ error: 'Failed to generate receipt' });
   }
 });
 
