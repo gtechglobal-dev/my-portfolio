@@ -5,7 +5,7 @@ import { isDbConnected, getDb } from '../db.js';
 import {
   getCategories, putCategory, getProducts, getProduct, putProduct,
   getOrders, getOrder, putOrder, getPins, getPinBatches, putPinBatch,
-  insertPins, revokePin, getRedemptions, pinStats, getSchoolIntegration,
+  insertPins, revokePin, getRedemptions, pinStats, countPins, getSchoolIntegration,
   putSchoolIntegration,
 } from '../marketplace/store.js';
 import {
@@ -164,7 +164,10 @@ router.get('/pins', async (req: Request, res: Response) => {
   const filter: Record<string, unknown> = {};
   if (req.query.status) filter.status = req.query.status;
   if (req.query.batchId) filter.batchId = req.query.batchId;
-  res.json({ pins: await getPins(filter, 10000) });
+  const page = Math.max(Number(req.query.page) || 1, 1);
+  const limit = Math.min(Math.max(Number(req.query.limit) || 20, 1), 100);
+  const [pins, total] = await Promise.all([getPins(filter, limit, page), countPins(filter)]);
+  res.json({ pins, total, page, pages: Math.max(1, Math.ceil(total / limit)), limit });
 });
 
 router.post('/pin-batches', async (req: Request, res: Response) => {

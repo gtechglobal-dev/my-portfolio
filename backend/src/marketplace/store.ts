@@ -193,11 +193,19 @@ export async function insertPins(pins: PinDoc[]): Promise<void> {
   await c.insertMany(pins as any, { ordered: false });
 }
 
-export async function getPins(filter: Record<string, unknown> = {}, limit = 500): Promise<PinDoc[]> {
+export async function getPins(filter: Record<string, unknown> = {}, limit = 500, page = 1): Promise<PinDoc[]> {
   const c = col<PinDoc>('mp_pins');
   if (!c) return [];
-  const docs = await c.find(filter as any).sort({ createdAt: 1 }).limit(limit).toArray();
+  const safeLimit = Math.min(Math.max(Number(limit) || 20, 1), 500);
+  const safePage = Math.max(Number(page) || 1, 1);
+  const docs = await c.find(filter as any).sort({ createdAt: -1 }).skip((safePage - 1) * safeLimit).limit(safeLimit).toArray();
   return docs.map(({ _id, ...rest }) => rest as PinDoc);
+}
+
+export async function countPins(filter: Record<string, unknown> = {}): Promise<number> {
+  const c = col<PinDoc>('mp_pins');
+  if (!c) return 0;
+  return c.countDocuments(filter as any);
 }
 
 export async function getPinByCodeHash(hash: string): Promise<PinDoc | null> {

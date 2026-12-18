@@ -58,6 +58,9 @@ export async function initializePaystack(order: OrderDoc, email: string, callbac
 export async function verifyPaystack(reference: string): Promise<{
   verified: boolean;
   amount: number;
+  amountMinor: number;
+  currency: string;
+  reference: string;
   status: string;
   paidAt?: string;
   gatewayResponse?: string;
@@ -68,13 +71,17 @@ export async function verifyPaystack(reference: string): Promise<{
   });
   const data = await response.json() as any;
   if (!response.ok || !data.status) {
-    return { verified: false, amount: 0, status: 'error' };
+    return { verified: false, amount: 0, amountMinor: 0, currency: 'NGN', reference, status: 'error' };
   }
-  const tx = data.data;
+  const tx = data.data || {};
+  const status = String(tx.status || 'unknown');
   return {
-    verified: tx.status === 'success',
-    amount: Math.round(tx.amount / 100),
-    status: tx.status,
+    verified: status === 'success',
+    amount: Math.round(Number(tx.amount || 0) / 100),
+    amountMinor: Math.trunc(Number(tx.amount || 0)),
+    currency: String(tx.currency || 'NGN').toUpperCase(),
+    reference: String(tx.reference || reference),
+    status,
     paidAt: tx.paid_at ? new Date(tx.paid_at).toISOString() : undefined,
     gatewayResponse: tx.gateway_response,
   };
@@ -191,11 +198,17 @@ async function generatePinsForOrder(order: OrderDoc, product: ProductDoc, quanti
       orderId: order.id,
       schoolAtPurchase: order.schoolId || null,
     };
-    pins.push(pin);
-    newPins.push(pin);
+    try {
+      await insertPins([pin]);
+      pins.push(pin);
+      newPins.push(pin);
+    } catch (err: any) {
+      // unique index on codeHash/id is the final guard; on rare collision, retry with a new code
+      if (err?.code === 11000 || String(err?.message || '').includes('duplicate')) continue;
+      throw err;
+    }
   }
 
-  if (newPins.length) await insertPins(newPins);
   return pins.slice(0, quantity);
 }
 

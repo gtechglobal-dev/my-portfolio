@@ -167,43 +167,73 @@ router.post('/payment/webhook', async (req: Request, res: Response) => {
   }
 });
 
+const confirmLocks = new Map<string, Promise<any>>();
+const withConfirmLock = async <T>(key: string, task: () => Promise<T>): Promise<T> => {
+  const prev = confirmLocks.get(key) || Promise.resolve();
+  const next = prev.catch(() => {}).then(task);
+  const cleanup = next.finally(() => { if (confirmLocks.get(key) === cleanup) confirmLocks.delete(key); }).catch(() => {});
+  confirmLocks.set(key, cleanup);
+  return next;
+};
+
 async function confirmPayment(reference: string): Promise<OrderDoc | null> {
+  return withConfirmLock(String(reference || ''), async () => {
   const order = await getOrderByPaymentReference(reference);
   if (!order) return null;
   if (order.payment.status === 'success' && order.fulfilment?.status === 'delivered') return order;
 
   const verification = await verifyPaystack(reference);
-  if (!verification.verified || verification.amount !== order.total) {
-    order.payment.status = verification.status === 'failed' ? 'failed' : 'pending';
-    order.status = verification.status === 'failed' ? 'failed' : 'awaiting_payment';
+  const expectedMinor = Math.round(Number(order.total || 0) * 100);
+  const verifiedRef = String(verification.reference || reference);
+  const verifiedCurrency = String(verification.currency || 'NGN').toUpperCase();
+  const amountMatches = verification.amountMinor === expectedMinor;
+  const refMatches = verifiedRef === String(order.payment.reference || reference);
+  const currencyMatches = verifiedCurrency === String(order.currency || 'NGN').toUpperCase();
+  const gatewayStatus = String(verification.status || '').toLowerCase();
+
+  if (!verification.verified || !amountMatches || !refMatches || !currencyMatches) {
+    // Only mark terminal failure for explicitly failed/abandoned/reversed gateway statuses.
+    if (['failed', 'abandoned', 'reversed'].includes(gatewayStatus)) {
+      order.payment.status = gatewayStatus === 'reversed' ? 'reversed' : gatewayStatus === 'abandoned' ? 'abandoned' : 'failed';
+      order.status = 'failed';
+    } else {
+      // Pending/unknown/mismatch: never treat as completed.
+      order.payment.status = 'pending';
+      if (order.status !== 'delivered') order.status = 'awaiting_payment';
+    }
     order.updatedAt = new Date().toISOString();
     await putOrder(order);
     return order;
   }
 
-  order.payment.status = 'success';
-  order.payment.paidAt = verification.paidAt;
-  order.payment.gatewayResponse = verification.gatewayResponse;
-  order.status = 'processing';
-  order.updatedAt = new Date().toISOString();
-  await putOrder(order);
+  // Re-read after verification to avoid double fulfilment.
+  const fresh = await getOrderByPaymentReference(reference);
+  const current = fresh || order;
+  if (current.payment.status === 'success' && current.fulfilment?.status === 'delivered') return current;
+
+  current.payment.status = 'success';
+  current.payment.paidAt = verification.paidAt;
+  current.payment.gatewayResponse = verification.gatewayResponse;
+  if (current.status !== 'delivered') current.status = 'processing';
+  current.updatedAt = new Date().toISOString();
+  await putOrder(current);
 
   let deliveredCodes: string[] = [];
-  if (order.fulfilment?.status !== 'delivered') {
-    const products = await Promise.all(order.items.map((i) => getProduct(i.productId)));
+  if (current.fulfilment?.status !== 'delivered') {
+    const products = await Promise.all(current.items.map((i) => getProduct(i.productId)));
     const valid = products.filter(Boolean) as any[];
-    const { codes } = await generateAndFulfil(order, valid);
+    const { codes } = await generateAndFulfil(current, valid);
     deliveredCodes = codes;
-    order.fulfilment = {
-      ...order.fulfilment,
+    current.fulfilment = {
+      ...current.fulfilment,
       status: 'delivered',
       deliveredAt: new Date().toISOString(),
       itemCount: codes.length,
     };
-    order.status = 'delivered';
-    order.receiptNumber = makeReference('RCP');
+    current.status = 'delivered';
+    current.receiptNumber = current.receiptNumber || makeReference('RCP');
   } else {
-    const records = await getFulfilments(order.id);
+    const records = await getFulfilments(current.id);
     deliveredCodes = records.flatMap((r) =>
       ((r.payload?.pins as { code?: string }[] | undefined) || [])
         .map((p) => p.code || '')
@@ -211,33 +241,34 @@ async function confirmPayment(reference: string): Promise<OrderDoc | null> {
     );
   }
 
-  if (order.delivery?.mode === 'school_stock') {
+  if (current.delivery?.mode === 'school_stock') {
     try {
       const { deliverSchoolStock } = await import('../marketplace/payment.js');
-      await deliverSchoolStock(order, deliveredCodes);
-      order.delivery.status = 'delivered';
-      order.delivery.deliveredAt = new Date().toISOString();
+      await deliverSchoolStock(current, deliveredCodes);
+      current.delivery.status = 'delivered';
+      current.delivery.deliveredAt = new Date().toISOString();
     } catch (err: any) {
-      order.delivery.status = 'failed';
-      order.delivery.error = err.message;
+      current.delivery.status = 'failed';
+      current.delivery.error = err.message;
     }
   }
 
-  order.updatedAt = new Date().toISOString();
-  await putOrder(order);
+  current.updatedAt = new Date().toISOString();
+  await putOrder(current);
 
   import('../services/whatsapp.js').then(({ sendMarketplaceOrderAlert }) =>
     sendMarketplaceOrderAlert({
-      reference: order.reference,
-      customer: order.customer.name,
-      email: order.customer.email,
-      total: order.total,
-      schoolName: order.schoolName,
-      pinCount: order.quantity,
+      reference: current.reference,
+      customer: current.customer.name,
+      email: current.customer.email,
+      total: current.total,
+      schoolName: current.schoolName,
+      pinCount: current.quantity,
     }),
   ).catch(() => {});
 
-  return order;
+  return current;
+  });
 }
 
 router.post('/payment/verify', async (req: Request, res: Response) => {
@@ -489,9 +520,16 @@ router.get('/school/checkout/:ref', async (req: Request, res: Response) => {
 
 router.get('/school/checkout/:ref/receipt', async (req: Request, res: Response) => {
   try {
-    const order = await getOrder(req.params.ref) || await getOrderByPaymentReference(req.params.ref);
-    if (!order || order.delivery?.mode !== 'school_stock') {
+    const found = await getOrder(req.params.ref) || await getOrderByPaymentReference(req.params.ref);
+    if (!found || found.delivery?.mode !== 'school_stock') {
       return res.status(404).json({ error: 'Order not found' });
+    }
+    // Never issue a receipt for an unverified/unpaid transaction.
+    const order = (found.payment.status === 'success' && found.fulfilment?.status === 'delivered')
+      ? found
+      : await confirmPayment(found.payment.reference || found.reference);
+    if (!order || order.payment.status !== 'success' || order.fulfilment?.status !== 'delivered') {
+      return res.status(402).json({ error: 'Receipt unavailable. Payment has not been confirmed.', status: order?.payment?.status || 'pending' });
     }
     const o = presentSchoolCheckout(order);
     const amount = (o.total || 0).toLocaleString('en-NG');

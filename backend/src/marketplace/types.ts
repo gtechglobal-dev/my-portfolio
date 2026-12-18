@@ -221,9 +221,13 @@ export function makeReference(prefix: string): string {
 }
 
 export function makePinCode(length = 12): string {
-  const bytes = randomBytes(length);
+  // rejection sampling avoids modulo bias; crypto bytes keep codes unpredictable
   let code = '';
-  for (let i = 0; i < length; i++) code += PIN_ALPHABET[bytes[i] % PIN_ALPHABET.length];
+  while (code.length < length) {
+    const b = randomBytes(1)[0];
+    if (b >= 248) continue; // 248 is largest multiple of 32 below 256
+    code += PIN_ALPHABET[b % PIN_ALPHABET.length];
+  }
   return `${code.slice(0, 4)}-${code.slice(4, 8)}-${code.slice(8, 12)}`;
 }
 
