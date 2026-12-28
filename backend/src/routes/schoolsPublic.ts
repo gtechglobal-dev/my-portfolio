@@ -4,8 +4,9 @@ import {
   logActivity, notify,
 } from '../schools/store.js';
 import {
-  makeId, hashToken, CONSENT_VERSION, type ApplicationDoc, type ProposalDoc,
-  type AgreementDoc, type ClientDoc, type ProjectDoc, type MilestoneDoc, type OnboardingDoc,
+  makeId, hashToken, CONSENT_VERSION, schoolLogosFrom, validateSchoolLogos, normalizeSchoolArms,
+  type ApplicationDoc, type ProposalDoc, type AgreementDoc, type ClientDoc, type ProjectDoc,
+  type MilestoneDoc, type OnboardingDoc,
 } from '../schools/types.js';
 import { rateLimit } from '../marketplace/rateLimit.js';
 import { signClient, verifyClientCredentials, whatsappLink, clientAuth, type AuthRequest } from '../schools/auth.js';
@@ -13,6 +14,8 @@ import {
   createSchoolAccount, createOAuthState, exchangeGoogleCode, googleAuthUrl,
   googleOauthConfigured, publicOrigin, verifyOAuthState,
 } from '../schools/selfService.js';
+import { buildAgreementSignatures, SCHOOL_SERVICE_TERMS_VERSION } from '../schools/serviceTerms.js';
+import { DEFAULT_PHONE_COUNTRY, normalizePhoneInput } from '../schools/phone.js';
 import bcrypt from 'bcryptjs';
 
 const router = Router();
@@ -28,7 +31,7 @@ router.get('/config', async (_req: Request, res: Response) => {
     terms: settings.terms,
     onboardingVideo: settings.onboardingVideo || {
       title: 'GTECH Global School Management demo',
-      description: 'A quick overview of the school management system being built by Gtech Global. Watch before proceeding with onboarding.',
+      description: 'A quick demo of our school management System',
       landscapeUrl: '',
       portraitUrl: '',
       posterUrl: '',
@@ -134,29 +137,31 @@ router.post('/auth/register', rateLimit(10, 60 * 60 * 1000, 'school-signup'), as
     const password = String(req.body.password || '');
     const contactName = String(req.body.contactName || '').trim();
     const schoolName = String(req.body.schoolName || '').trim();
-    const phone = String(req.body.phone || '').trim();
-    const logo = typeof req.body.logo === 'string' ? req.body.logo : '';
-    if (!email || !password || !contactName || !schoolName || !phone) {
+    const rawPhone = String(req.body.phone || '').trim();
+    const phoneCountry = String(req.body.phoneCountry || DEFAULT_PHONE_COUNTRY).trim();
+    const normalizedPhone = normalizePhoneInput(rawPhone, phoneCountry);
+    const phone = normalizedPhone.e164;
+    const logos = schoolLogosFrom(req.body.logos, req.body.logo);
+    if (!email || !password || !contactName || !schoolName || !rawPhone) {
       return res.status(400).json({ error: 'Full name, school name, email, password and phone number are required.' });
     }
     if (!/^\S+@\S+\.\S+$/.test(email)) return res.status(400).json({ error: 'Enter a valid email address.' });
-    if (phone.replace(/\D/g, '').length < 7) return res.status(400).json({ error: 'Enter a valid phone number. WhatsApp is preferred.' });
-    if (password.length < 8) return res.status(400).json({ error: 'Use at least 8 characters for your password.' });
-    if (logo) {
-      if (!/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(logo)) {
-        return res.status(400).json({ error: 'Upload a PNG, JPG or WEBP school logo.' });
-      }
-      if (Buffer.from(logo.split(',')[1] || '', 'base64').length > 2 * 1024 * 1024) {
-        return res.status(400).json({ error: 'School logo must be 2MB or smaller.' });
-      }
+    if (!normalizedPhone.valid) return res.status(400).json({ error: 'Enter a valid phone number. WhatsApp is preferred.' });
+    if (password.length < 8) return res.status(400).json({ error: 'Password less than 8 characters minimum.' });
+    if (!/\d/.test(password)) return res.status(400).json({ error: 'Password must have at least a number.' });
+    const logoError = validateSchoolLogos(logos);
+    if (logoError) return res.status(400).json({ error: logoError });
+    if (req.body.termsAccepted !== true) {
+      return res.status(400).json({ error: 'Read and accept the Service Terms to create your account.' });
     }
     const account = await createSchoolAccount({
-      email, password, contactName, schoolName, phone, logo,
+      email, password, contactName, schoolName, phone, phoneCountry: normalizedPhone.countryCode, logos, logo: logos[0] || '',
+      termsAccepted: true, ip: req.ip, userAgent: req.headers['user-agent'],
     });
-    res.status(201).json({
-      token: signClient({ clientId: account.client.id, projectId: account.project.id, role: 'client', email: account.client.email }),
-      client: account.client,
-      project: account.project,
+      res.status(201).json({
+        token: signClient({ clientId: account.client.id, projectId: account.project.id, role: 'client', email: account.client.email }),
+        client: { ...account.client, schoolArms: normalizeSchoolArms(account.client.schoolArms) },
+        project: account.project,
       agreement: account.agreement,
       credentials: account.credentials,
     });
@@ -172,7 +177,7 @@ router.post('/auth/login', async (req: Request, res: Response) => {
   const project = client.projectId ? await findOne<ProjectDoc>('sc_projects', { id: client.projectId }) : null;
   res.json({
     token: signClient({ clientId: client.id, projectId: client.projectId, role: 'client', email: client.email }),
-    client,
+    client: { ...client, schoolArms: normalizeSchoolArms(client.schoolArms) },
     project,
     credentials: client.marketplaceIntegrationId ? { schoolId: client.marketplaceIntegrationId } : null,
     stage: project?.stage,
@@ -188,7 +193,7 @@ router.get('/auth/me', clientAuth, async (req: AuthRequest, res: Response) => {
     findAll<AgreementDoc>('sc_agreements', { clientId: client.id }),
   ]);
   res.json({
-    client,
+    client: { ...client, schoolArms: normalizeSchoolArms(client.schoolArms) },
     project,
     onboarding,
     agreement: agreements.find((a) => a.status === 'pending') || agreements[0] || null,
@@ -284,13 +289,20 @@ router.post('/agreement/:token/accept', async (req: Request, res: Response) => {
   if (req.body.confirmed !== true || !req.body.legalName || !req.body.position) {
     return res.status(400).json({ error: 'Legal name, position and confirmation are required.' });
   }
+  const now = new Date().toISOString();
+  const legalName = String(req.body.legalName);
+  const client = agreement.clientId ? await findOne<ClientDoc>('sc_clients', { id: agreement.clientId }) : null;
+  const schoolName = client?.schoolName || '';
   const updated = await update<AgreementDoc>('sc_agreements', 'id', agreement.id, {
     status: 'accepted',
     acceptance: {
-      legalName: String(req.body.legalName), position: String(req.body.position), confirmed: true,
-      at: new Date().toISOString(), ip: req.ip, userAgent: req.headers['user-agent'],
+      legalName, position: String(req.body.position), confirmed: true,
+      at: now, ip: req.ip, userAgent: req.headers['user-agent'],
+      schoolName,
+      termsVersion: SCHOOL_SERVICE_TERMS_VERSION,
+      signatures: buildAgreementSignatures(legalName, schoolName, now),
     },
-    updatedAt: new Date().toISOString(),
+    updatedAt: now,
   });
   await logActivity({ applicationId: agreement.applicationId, actor: String(req.body.legalName), action: 'agreement.accepted', detail: agreement.reference });
   await notify({ audience: 'admin', title: 'Agreement accepted', message: `${agreement.reference} awaits initial payment`, type: 'agreement' });

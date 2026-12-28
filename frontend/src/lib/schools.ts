@@ -1,4 +1,5 @@
 import { apiUrl } from './api';
+import type { SchoolArm } from './schoolArms';
 
 const API = apiUrl('/api/schools');
 export const ADMIN_TOKEN_KEY = 'admin_token';
@@ -48,6 +49,7 @@ export interface ClassDoc {
   name: string;
   arm: string;
   level?: string;
+  schoolArm?: SchoolArm;
   headTeacherName?: string;
   headTeacherEmail?: string;
   headTeacherPhone?: string;
@@ -65,6 +67,7 @@ export interface ParentSubmissionDoc {
   classId: string;
   className: string;
   arm?: string;
+  schoolArm?: SchoolArm;
   headTeacher: { fullName: string; email: string; phone?: string };
   students: Array<{
     studentName: string;
@@ -186,7 +189,7 @@ export interface SchoolSession {
   stage?: string;
 }
 
-export function schoolRegister(payload: { contactName: string; schoolName: string; email: string; password: string; phone: string; logo?: string }) {
+export function schoolRegister(payload: { contactName: string; schoolName: string; email: string; password: string; phone: string; phoneCountry?: string; logo?: string; logos?: string[]; termsAccepted: boolean }) {
   return request<SchoolSession>('/public/auth/register', { method: 'POST', body: JSON.stringify(payload) });
 }
 

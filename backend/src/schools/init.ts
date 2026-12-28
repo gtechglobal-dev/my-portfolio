@@ -1,6 +1,7 @@
 import { getDb, isDbConnected } from '../db.js';
 import { ensureSchoolIndexes, findAll, findOne, upsert } from './store.js';
 import { makeId, type PackageDoc, type FaqDoc, type SettingsDoc } from './types.js';
+import { SCHOOL_SERVICE_TERMS } from './serviceTerms.js';
 
 const PACKAGES: Omit<PackageDoc, 'id' | 'createdAt' | 'updatedAt'>[] = [
   {
@@ -58,11 +59,11 @@ export async function initSchoolClients(): Promise<void> {
     contact: { email: 'gtechglobal.dev@gmail.com', phone: '+2347054867749', whatsapp: '2347054867749' },
     brand: { name: 'Gtech Global', tagline: 'Your Ideas. Our Digital Solutions.' },
     privacyPolicy: 'We collect only the information needed to assess, propose and deliver your school project. We do not sell applicant or student data.',
-    terms: 'Project scope, pricing, timelines and support terms are defined in the accepted proposal and development agreement.',
+    terms: SCHOOL_SERVICE_TERMS,
     agreementTemplate: '',
     onboardingVideo: {
       title: 'GTECH Global School Management demo',
-      description: 'A quick overview of the school management system being built by Gtech Global. Watch before proceeding with onboarding.',
+      description: 'A quick demo of our school management System',
       landscapeUrl: '',
       portraitUrl: '',
       posterUrl: '',

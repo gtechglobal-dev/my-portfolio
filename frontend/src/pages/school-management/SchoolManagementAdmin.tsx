@@ -2,6 +2,9 @@
 import { AlertTriangle, Copy, Download, Eye, EyeOff, FileText, KeyRound, LogOut, Plus, RefreshCw, School, Settings, ShieldCheck, Ticket, Wifi } from 'lucide-react';
 import { apiUrl } from '../../lib/api';
 import { adminApi, ADMIN_TOKEN_KEY, dateLabel, money, schoolsApi, stageLabel } from '../../lib/schools';
+import { normalizeSchoolLogos } from '../../lib/schoolLogos';
+import { normalizeSchoolArms } from '../../lib/schoolArms';
+import SchoolLogos from '../../components/SchoolLogos';
 
 type Tab = 'schools' | 'agreements' | 'pins' | 'settings';
 const TABS: { id: Tab; label: string; icon: any }[] = [
@@ -46,6 +49,39 @@ function Login({ onLogin }: { onLogin: (token: string) => void }) {
 const card = 'rounded-2xl border border-white/[0.08] bg-[#111115]';
 const input = 'w-full px-3 py-2.5 rounded-lg bg-surface border border-white/[0.08] text-sm text-white outline-none focus:border-violet-500/40';
 const btn = 'px-3 py-2 rounded-lg text-xs font-medium transition-colors disabled:opacity-50';
+const scriptFont = "'Great Vibes', 'Edwardian Script ITC', 'Palace Script MT', 'Brush Script MT', cursive";
+
+function sanitizeOnboardingData(data: any): Record<string, unknown> {
+  const source = data && typeof data === 'object' ? data : {};
+  const out: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(source)) {
+    const normalizedKey = key.toLowerCase();
+    if (['logo', 'logos', 'schoollogo', 'logo_url', 'logourl'].includes(normalizedKey)) continue;
+    if (typeof value === 'string' && value.startsWith('data:image/')) continue;
+    if (value === '' || value === null || value === undefined || (Array.isArray(value) && value.length === 0)) continue;
+    if (normalizedKey === 'schoolarms' && Array.isArray(value)) {
+      const arms = value
+        .map((arm: any) => ({ id: arm?.id || '', name: arm?.name || '', level: arm?.level || '' }))
+        .filter((arm: any) => arm.name || arm.level);
+      if (arms.length) out[key] = arms;
+      continue;
+    }
+    out[key] = value;
+  }
+  return out;
+}
+
+function agreementSignatures(agreement: any) {
+  const existing = Array.isArray(agreement?.acceptance?.signatures) ? agreement.acceptance.signatures : [];
+  if (existing.length) return existing;
+  if (!agreement?.acceptance) return [];
+  const adminName = agreement.acceptance.legalName || 'School Administrator';
+  const schoolName = agreement.acceptance.schoolName || agreement.schoolName || 'The School';
+  return [
+    { role: 'administrator', name: adminName, title: agreement.acceptance.position || 'Administrator', organisation: schoolName, signature: adminName, signedAt: agreement.acceptance.at || '' },
+    { role: 'gtech', name: 'Gtech Global', title: 'Gtech Global', organisation: 'Gtech Global', signature: 'Gtech Global', signedAt: agreement.acceptance.at || '' },
+  ];
+}
 
 export default function SchoolManagementAdmin({ embedded = false }: { embedded?: boolean }) {
   const [token, setToken] = useState<string | null>(() => localStorage.getItem(ADMIN_TOKEN_KEY));
@@ -74,6 +110,14 @@ export default function SchoolManagementAdmin({ embedded = false }: { embedded?:
 
   const selected = useMemo(() => groups.find((g) => String(g?.client?.id || '') === selectedId) || groups[0] || null, [groups, selectedId]);
   const selectedClient = useMemo(() => clients.find((c) => c.id === selected?.client?.id) || selected?.client || null, [clients, selected]);
+  const selectedLogos = useMemo(
+    () => normalizeSchoolLogos(selectedClient?.logos, selectedClient?.logo, selected?.client?.logos, selected?.client?.logo),
+    [selectedClient, selected],
+  );
+  const selectedArms = useMemo(
+    () => normalizeSchoolArms(selectedClient?.schoolArms || selected?.client?.schoolArms),
+    [selectedClient, selected],
+  );
   const selectedAgreements = useMemo(() => {
     const id = selected?.client?.id;
     const list = agreements.filter((a) => a.clientId === id || a.applicationId === selected?.client?.applicationId);
@@ -194,9 +238,22 @@ export default function SchoolManagementAdmin({ embedded = false }: { embedded?:
     if (!agreement) return;
     const win = window.open('', '_blank', 'width=900,height=700');
     if (!win) { setError('Popup blocked. Allow popups to download PDF.'); return; }
-    const content = String(agreement.content || '').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-    const extra = String(agreement.additionalTerms || '').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-    win.document.write(`<!doctype html><html><head><title>${String(schoolName || 'School')} - Agreement</title>
+    const esc = (value: any) => String(value ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    const content = esc(agreement.content || '');
+    const extra = esc(agreement.additionalTerms || '');
+    const signatures = agreementSignatures(agreement);
+    const signedAt = agreement.acceptance?.at ? new Date(agreement.acceptance.at).toLocaleString() : '';
+    const signatureHtml = signatures.length ? `<div style="margin-top:30px;padding-top:18px;border-top:1px solid #ddd">
+      <div style="font-size:12px;font-weight:700;color:#333;margin-bottom:4px">Signed document</div>
+      ${signedAt ? `<div style="font-size:11px;color:#666;margin-bottom:18px">Signed on ${esc(signedAt)}${agreement.acceptance?.termsVersion ? ` · Terms ${esc(agreement.acceptance.termsVersion)}` : ''}</div>` : ''}
+      <div style="display:flex;gap:40px">
+        ${signatures.map((sig: any) => `<div style="flex:1"><div style="font-family:${esc(scriptFont)};font-size:24px;color:#12213c;line-height:1.2">${esc(sig.signature || sig.name)}</div><div style="height:1px;background:#999;margin:6px 0"></div><div style="font-size:12px;font-weight:700">${esc(sig.name)}</div><div style="font-size:11px;color:#666">${esc([sig.title, sig.organisation].filter(Boolean).join(' · '))}</div></div>`).join('')}
+      </div>
+    </div>` : '';
+    win.document.write(`<!doctype html><html><head><title>${esc(schoolName || 'School')} - Agreement</title>
+      <link rel="preconnect" href="https://fonts.googleapis.com">
+      <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+      <link href="https://fonts.googleapis.com/css2?family=Great+Vibes&display=swap" rel="stylesheet">
       <style>body{font-family:Arial,Helvetica,sans-serif;color:#1a1a1a;padding:40px;line-height:1.7;max-width:900px;margin:0 auto}
       h1{font-size:22px;margin:0 0 6px} .meta{color:#666;font-size:12px;margin-bottom:24px}
       pre{white-space:pre-wrap;font-family:inherit;font-size:13px;line-height:1.8;margin:0}
@@ -204,10 +261,11 @@ export default function SchoolManagementAdmin({ embedded = false }: { embedded?:
       @media print{body{padding:20px}}</style></head><body>
       <div style="font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:#666;margin-bottom:8px">Gtech Global School Management</div>
       <h1>School Website and Management System Service Terms</h1>
-      <div class="meta">${String(schoolName || '')} · ${String(agreement.reference || '')} · v${String(agreement.version || '')} · ${new Date().toLocaleString()}</div>
+      <div class="meta">${esc(schoolName || '')} · ${esc(agreement.reference || '')} · v${esc(agreement.version || '')} · ${esc(new Date().toLocaleString())}</div>
       <pre>${content}</pre>
       ${extra ? `<div class="extra"><div class="label">Additional terms</div><pre>${extra}</pre></div>` : ''}
-      <script>window.onload=function(){window.print();}</script>
+      ${signatureHtml}
+      <script>window.addEventListener('load', function () { var print = function () { window.print(); }; if (document.fonts && document.fonts.ready) { document.fonts.ready.then(print).catch(print); } else { print(); } });</script>
       </body></html>`);
     win.document.close();
   }
@@ -294,10 +352,11 @@ export default function SchoolManagementAdmin({ embedded = false }: { embedded?:
                 {groups.map((g: any) => {
                   const id = String(g?.client?.id || '');
                   const active = id === (selected?.client?.id || '');
+                  const logos = normalizeSchoolLogos(g?.client?.logos, g?.client?.logo);
                   return (
                     <button key={id} onClick={() => setSelectedId(id)} className={`w-full text-left p-3 rounded-xl border transition-colors ${active ? 'bg-violet-500/10 border-violet-500/25' : 'bg-white/[0.02] border-white/[0.06] hover:bg-white/[0.04]'}`}>
                       <div className="flex items-center gap-3">
-                        {g?.client?.logo ? <img src={g.client.logo} alt="" className="w-9 h-9 rounded-lg object-cover bg-white/5" /> : <div className="w-9 h-9 rounded-lg bg-violet-500/10 flex items-center justify-center text-violet-300 text-xs font-bold">{String(g?.client?.schoolName || 'S').slice(0, 1)}</div>}
+                        <SchoolLogos logos={logos} size="sm" className="shrink-0" />
                         <div className="min-w-0">
                           <div className="text-sm font-medium truncate">{g?.client?.schoolName || 'Unnamed school'}</div>
                           <div className="text-[11px] text-faint truncate">{g?.client?.email || 'No email'}</div>
@@ -316,14 +375,51 @@ export default function SchoolManagementAdmin({ embedded = false }: { embedded?:
                   <div className={`${card} p-4 sm:p-5`}>
                     <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
                       <div className="flex items-center gap-3 sm:gap-4 min-w-0">
-                        {selected.client?.logo ? <img src={selected.client.logo} alt="" className="w-14 h-14 rounded-xl object-cover bg-white/5" /> : <div className="w-14 h-14 rounded-xl bg-violet-500/10 flex items-center justify-center text-violet-300 font-bold">{String(selected.client?.schoolName || 'S').slice(0, 1)}</div>}
+                        <SchoolLogos logos={selectedLogos} size="lg" className="shrink-0" />
                         <div>
                           <h2 className="text-lg font-semibold break-words">{selected.client?.schoolName}</h2>
                           <p className="text-sm text-muted">{selected.client?.contactName || 'No contact name'} · {selected.client?.email}</p>
                           <p className="text-xs text-faint mt-1">Joined {dateLabel(selected.client?.createdAt)} · Stage: {stageLabel(selected.project?.stage || 'agreement')}</p>
-                          {selected.client?.logo && <a href={selected.client.logo} download={`${String(selected.client?.schoolName || 'school').replace(/[^a-z0-9]+/gi,'-').toLowerCase()}-logo`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 mt-2 text-xs text-violet-200 hover:text-violet-100"><Download className="w-3.5 h-3.5" />Download logo</a>}
+                          {selectedLogos.length ? (
+                            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-2">
+                              {selectedLogos.map((logo, index) => {
+                                const slug = String(selected.client?.schoolName || 'school').replace(/[^a-z0-9]+/gi, '-').toLowerCase();
+                                return (
+                                  <a key={`${index}-${logo.slice(-24)}`} href={logo} download={`${slug}-logo${selectedLogos.length > 1 ? `-${index + 1}` : ''}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs text-violet-200 hover:text-violet-100">
+                                    <Download className="w-3.5 h-3.5" />Download logo{selectedLogos.length > 1 ? ` ${index + 1}` : ''}
+                                  </a>
+                                );
+                                })}
+                              </div>
+                            ) : null}
+                            {selectedArms.length ? (
+                              <div className="mt-3 space-y-2">
+                                {selectedArms.map((arm) => {
+                                  const schoolSlug = String(selected.client?.schoolName || 'school').replace(/[^a-z0-9]+/gi, '-').toLowerCase();
+                                  const armSlug = String(arm.name || arm.level || 'arm').replace(/[^a-z0-9]+/gi, '-').toLowerCase();
+                                  return (
+                                    <div key={arm.id} className="rounded-xl border border-white/[0.06] bg-white/[0.02] px-3 py-2">
+                                      <div className="flex items-center gap-2 text-xs">
+                                        <SchoolLogos logos={arm.logos} size="sm" alt={`${arm.name} logo`} className="shrink-0" />
+                                        <span className="font-medium text-white/90 truncate">{arm.name}</span>
+                                        <span className="text-faint">· {arm.level}</span>
+                                      </div>
+                                      {arm.logos.length ? (
+                                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1.5 pl-1">
+                                          {arm.logos.map((logo, index) => (
+                                            <a key={`${index}-${logo.slice(-24)}`} href={logo} download={`${schoolSlug}-${armSlug}-logo${arm.logos.length > 1 ? `-${index + 1}` : ''}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-[11px] text-violet-200 hover:text-violet-100">
+                                              <Download className="w-3 h-3" />Arm logo{arm.logos.length > 1 ? ` ${index + 1}` : ''}
+                                            </a>
+                                          ))}
+                                        </div>
+                                      ) : null}
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            ) : null}
+                          </div>
                         </div>
-                      </div>
                       <div className="text-xs text-muted bg-white/[0.03] border border-white/[0.06] rounded-xl px-3 py-2 w-full sm:w-auto">
                         <div><span className="text-faint">School ID:</span> <span className="font-mono">{selected.client?.id || '—'}</span></div>
                         <div className="mt-1"><span className="text-faint">Project:</span> {selected.project?.reference || '—'}</div>
@@ -343,6 +439,7 @@ export default function SchoolManagementAdmin({ embedded = false }: { embedded?:
                           ['Reference', selected.client?.reference || ''],
                           ['Application ID', selected.client?.applicationId || ''],
                           ['School ID', selected.client?.id || ''],
+                          ['School arms', selectedArms.length ? selectedArms.map((arm) => `${arm.name} (${arm.level})`).join(', ') : ''],
                         ].map(([k, v]) => (
                           <div key={String(k)} className="flex justify-between items-start gap-3 border-b border-white/[0.05] py-2 last:border-0">
                             <span className="text-faint shrink-0">{k}</span>
@@ -430,18 +527,12 @@ GTECH_DELIVERY_SECRET=${revealedKey?.clientId===selected.client.id && revealedKe
                         <h3 className="font-semibold">Onboarding details</h3>
                         <p className="text-xs text-muted mt-1">Full form submissions from the school owner. Use copy icons to move details into the website build.</p>
                       </div>
-                      {selected.onboarding?.length ? <button type="button" onClick={(e) => copy(JSON.stringify(selected.onboarding.map((i:any)=>({section:i.section,status:i.status,data:Object.fromEntries(Object.entries(i.data||{}).filter(([k,v])=>{const key=String(k).toLowerCase(); if(key==='logo'||key==='schoollogo'||key==='logo_url'||key==='logourl') return false; if(typeof v==='string' && v.startsWith('data:image/')) return false; return v!==''&&v!==null&&v!==undefined&&!(Array.isArray(v)&&v.length===0);} ))})), null, 2), 'All onboarding details', e)} className={`${btn} bg-white/[0.06] text-white hover:bg-white/[0.1]`}><Copy className="w-3.5 h-3.5 inline mr-1" />Copy all</button> : null}
+                      {selected.onboarding?.length ? <button type="button" onClick={(e) => copy(JSON.stringify(selected.onboarding.map((i:any)=>({section:i.section,status:i.status,data:sanitizeOnboardingData(i.data)})), null, 2), 'All onboarding details', e)} className={`${btn} bg-white/[0.06] text-white hover:bg-white/[0.1]`}><Copy className="w-3.5 h-3.5 inline mr-1" />Copy all</button> : null}
                     </div>
                     {selected.onboarding?.length ? (
                       <div className="space-y-4">
                         {selected.onboarding.map((item: any) => {
-                          const entries = Object.entries(item.data || {}).filter(([k, v]) => {
-                            if (v === '' || v === null || v === undefined || (Array.isArray(v) && v.length === 0)) return false;
-                            const key = String(k).toLowerCase();
-                            if (key === 'logo' || key === 'schoollogo' || key === 'logo_url' || key === 'logourl') return false;
-                            if (typeof v === 'string' && v.startsWith('data:image/')) return false;
-                            return true;
-                          });
+                          const entries = Object.entries(sanitizeOnboardingData(item.data));
                           return (
                           <div key={item.id || item.section} className="rounded-xl border border-white/[0.06] bg-white/[0.02] p-4">
                             <div className="flex items-center justify-between gap-2 mb-3">
@@ -535,6 +626,31 @@ GTECH_DELIVERY_SECRET=${revealedKey?.clientId===selected.client.id && revealedKe
                           <p className="text-xs text-gray-500 mb-4">{selected.client?.schoolName} · {selectedAgreements[0].reference} · v{selectedAgreements[0].version}</p>
                           <pre className="whitespace-pre-wrap font-sans text-[13px] leading-7 m-0">{String(selectedAgreements[0].content || 'No agreement content.')}</pre>
                           {selectedAgreements[0].additionalTerms ? <div className="mt-4 pt-4 border-t border-gray-200"><div className="text-xs font-semibold text-gray-600 mb-1">Additional terms</div><pre className="whitespace-pre-wrap font-sans text-[13px] leading-7 m-0">{String(selectedAgreements[0].additionalTerms)}</pre></div> : null}
+                          {selectedAgreements[0].acceptance ? (
+                            <div className="mt-5 pt-4 border-t border-gray-200">
+                              <div className="flex flex-wrap items-start justify-between gap-2">
+                                <div>
+                                  <div className="text-xs font-semibold text-gray-600">Signed document</div>
+                                  <div className="text-[11px] text-gray-500">
+                                    {selected.client?.schoolName} &middot; Signed on {new Date(selectedAgreements[0].acceptance.at).toLocaleString()}
+                                    {selectedAgreements[0].acceptance.termsVersion ? ` · Terms ${selectedAgreements[0].acceptance.termsVersion}` : ''}
+                                  </div>
+                                </div>
+                                <span className="text-[11px] px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">Signed</span>
+                              </div>
+                              <div className="grid sm:grid-cols-2 gap-6 mt-4">
+                                {agreementSignatures(selectedAgreements[0]).map((sig: any, i: number) => (
+                                  <div key={`${sig.role || sig.name}-${i}`} className="min-w-0">
+                                    <div style={{ fontFamily: scriptFont }} className="text-2xl leading-tight text-[#12213c] break-words">{sig.signature || sig.name}</div>
+                                    <div className="h-px bg-gray-300 my-2" />
+                                    <div className="text-xs font-semibold text-[#12213c]">{sig.name}</div>
+                                    <div className="text-[11px] text-gray-500">{[sig.title, sig.organisation].filter(Boolean).join(' · ')}</div>
+                                    {sig.signedAt ? <div className="text-[11px] text-gray-500 mt-0.5">{dateLabel(sig.signedAt)}</div> : null}
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
+                          ) : null}
                         </div>
                       </div>
                     ) : (
@@ -549,7 +665,7 @@ GTECH_DELIVERY_SECRET=${revealedKey?.clientId===selected.client.id && revealedKe
                         <div key={a.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/[0.06] bg-white/[0.02] px-4 py-3">
                           <div>
                             <div className="text-sm font-medium">{a.reference} <span className="text-faint font-normal">· v{a.version}</span></div>
-                            <div className="text-[11px] text-faint mt-0.5">{dateLabel(a.createdAt)} {a.acceptance?.at ? `· Accepted ${dateLabel(a.acceptance.at)}` : ''}</div>
+                            <div className="text-[11px] text-faint mt-0.5">{dateLabel(a.createdAt)} {a.acceptance?.at ? `· Signed ${dateLabel(a.acceptance.at)}` : ''}</div>
                           </div>
                           <span className={`text-[11px] px-2.5 py-1 rounded-full ${a.status === 'accepted' ? 'bg-emerald-500/10 text-emerald-300' : 'bg-amber-500/10 text-amber-300'}`}>{stageLabel(a.status)}</span>
                         </div>

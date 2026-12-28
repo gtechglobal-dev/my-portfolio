@@ -6,18 +6,89 @@ import {
   PlayCircle, RefreshCw, ShieldCheck, UploadCloud, UserRound, Video, X,
 } from 'lucide-react';
 import ChatBox from '../../components/ChatBox';
+import PhoneField from '../../components/PhoneField';
+import SchoolArmsEditor from '../../components/SchoolArmsEditor';
+import SchoolLogos from '../../components/SchoolLogos';
 import {
-  acceptSchoolAgreement, clientApi, clearClientToken, fileToDataUrl, getClientToken,
+  acceptSchoolAgreement, clientApi, clearClientToken, getClientToken,
   getPublicConfig, schoolAgreement, schoolLogin, schoolMe, schoolRegister, setClientToken,
   schoolsApi, type PublicConfig,
 } from '../../lib/schools';
+import { optimizeLogoImage } from '../../lib/imageOptimize';
+import { DEFAULT_PHONE_COUNTRY, PHONE_COUNTRIES, normalizePhoneInput, parseStoredPhone } from '../../lib/phone';
+import { MAX_SCHOOL_LOGOS, normalizeSchoolLogos } from '../../lib/schoolLogos';
+import { normalizeSchoolArms, pruneArmLogos, validateSchoolArms, type SchoolArm } from '../../lib/schoolArms';
+import {
+  DEFAULT_PROFILE_COUNTRY, NIGERIAN_STATES, getNigerianLGAs, isNigeria,
+  normalizeNigerianLga, normalizeNigerianState,
+} from '../../lib/nigeria';
+import { customizeServiceTerms, resolveServiceTerms } from '../../lib/serviceTerms';
 
 type Mode = 'signin' | 'signup';
 
+const TITLE_OPTIONS = [
+  'Mr.', 'Mrs.', 'Ms.', 'Miss', 'Dr.', 'Prof.', 'Rev.', 'Pastor', 'Bishop',
+  'Engr.', 'Arc.', 'Barr.', 'Chief', 'Alhaji', 'Alhaja', 'Hajiya', 'Sir', 'Elder', 'Capt.', 'Col.',
+];
+const DEFAULT_TITLE = 'Mr.';
+const emptyAuthForm = {
+  title: DEFAULT_TITLE,
+  customTitle: '',
+  contactName: '',
+  schoolName: '',
+  email: '',
+  password: '',
+  confirmPassword: '',
+  phone: '',
+  phoneCountry: DEFAULT_PHONE_COUNTRY,
+};
+
+function composeTitledName(title: string, name: string): string {
+  const cleanName = String(name || '').replace(/\s+/g, ' ').trim();
+  const cleanTitle = String(title || '').replace(/\s+/g, ' ').trim();
+  if (!cleanName) return '';
+  if (!cleanTitle) return cleanName;
+  const lowerName = cleanName.toLowerCase();
+  const lowerTitle = cleanTitle.toLowerCase();
+  const bareTitle = lowerTitle.replace(/[.\s]+$/g, '');
+  const alreadyTitled = lowerName === lowerTitle
+    || lowerName.startsWith(`${lowerTitle} `)
+    || (bareTitle && (lowerName === bareTitle || lowerName.startsWith(`${bareTitle} `) || lowerName.startsWith(`${bareTitle}. `)));
+  return alreadyTitled ? cleanName : `${cleanTitle} ${cleanName}`;
+}
+
+const COUNTRY_OPTIONS = Array.from(new Set([DEFAULT_PROFILE_COUNTRY, ...PHONE_COUNTRIES.map((country) => country.name)]))
+  .sort((a, b) => (a === DEFAULT_PROFILE_COUNTRY ? -1 : b === DEFAULT_PROFILE_COUNTRY ? 1 : a.localeCompare(b)));
+
+function normalizeProfileCountry(value: unknown): string {
+  const raw = String(value || '').replace(/\s+/g, ' ').trim();
+  if (!raw || raw.toLowerCase() === 'ng') return DEFAULT_PROFILE_COUNTRY;
+  return COUNTRY_OPTIONS.find((country) => country.toLowerCase() === raw.toLowerCase()) || raw;
+}
+
+function profileFieldsFromData(profileData: any) {
+  const clean = { ...(profileData || {}) } as Record<string, any>;
+  const legacyAddress = clean.schoolAddress || clean.address || '';
+  delete clean.address;
+  delete clean.studentCount;
+  delete clean.teacherCount;
+  delete clean.challenges;
+  const country = normalizeProfileCountry(clean.country);
+  const rawState = String(clean.state || '').trim();
+  const rawLga = String(clean.lga || '').trim();
+  return {
+    ...clean,
+    country,
+    state: isNigeria(country) ? normalizeNigerianState(rawState) : rawState,
+    lga: isNigeria(country) ? normalizeNigerianLga(rawLga, rawState) : rawLga,
+    schoolAddress: String(legacyAddress).trim(),
+  };
+}
+
 const emptyProfile = {
-  schoolName: '', contactName: '', phone: '', schoolEmail: '', schoolPhone: '',
-  address: '', state: '', lga: '', studentCount: '', teacherCount: '', challenges: '',
-  proprietorRemark: '', vision: '', mission: '', logo: '',
+  schoolName: '', contactName: '', phone: '', schoolEmail: '', schoolPhone: '', schoolPhoneCountry: DEFAULT_PHONE_COUNTRY,
+  country: DEFAULT_PROFILE_COUNTRY, state: '', lga: '', schoolAddress: '',
+  proprietorRemark: '', vision: '', mission: '', logos: [] as string[], schoolArms: [] as SchoolArm[],
 };
 const emptySite = {
   siteType: 'School website with management system',
@@ -29,162 +100,6 @@ const emptySite = {
 };
 
 const tableCellStyle = { border: '1px solid #dce6f7', padding: '8px 10px', textAlign: 'left', whiteSpace: 'nowrap' } as const;
-
-const DEFAULT_BUILD_TERMS = `These Service Terms set out the terms under which Gtech Global provides website development, school management system development, hosting, and related digital services to the School.
-
-By accepting these terms electronically, the School confirms that it has read, understood, and accepted the terms stated below.
-
-## 1. Development and Engagement Fee
-
-The total development and engagement fee is **NGN 200,000 (Two Hundred Thousand Naira Only).**
-
-This fee covers the development and initial setup of the School's website and management system, including:
-
-- **Public School Website:** A professional homepage displaying the School's information, activities, announcements, admissions information, and other relevant content.
-- **Administrative and Staff Dashboards:** Dedicated access for authorised administrators and staff to manage school operations.
-- **Parent and Student Dashboards:** Dedicated portals through which parents and students can access relevant school information and services.
-- **Student Enrolment and Management:** Student registration, admission records, and student information management.
-- **Fees and Payments Management:** Tools for managing school fees, payment records, and related financial information.
-- **Result Management:** Tools for entering, processing, managing, and publishing students' academic results.
-- **Result-Checking PIN System:** A system through which parents can purchase and use PINs to access students' results, subject to the PIN usage rules in these terms.
-- **Teacher Applications:** A platform for receiving and managing teacher applications.
-- **Accounts Management:** Tools for managing relevant school financial records.
-- **CBT Configuration:** Computer-Based Testing features, including an examination interface, question bank, examination setup, automatic marking, and a student examination dashboard.
-- **Customised School Email Accounts:** Setup of institutional email accounts capable of sending and receiving emails, subject to the selected email provider's capacity and applicable service limits.
-
-The fee also covers the domain name and hosting for the first twelve (12) months, as well as the initial website and system configuration.
-
-Any feature, service, or modification outside the scope listed above may attract an additional charge. Gtech Global will communicate the applicable cost and obtain the School's approval before carrying out such additional work.
-
-## 2. Ownership and Use
-
-- The School is authorised to use the website and management system for its official educational and administrative activities for as long as the service remains active under these terms.
-- The system is developed and provided by Gtech Global. The School may not resell, redistribute, sublicense, or commercially exploit the system or its underlying software without written authorisation from Gtech Global.
-- The School is responsible for ensuring that its administrators, staff, parents, and other authorised users use the platform appropriately.
-
-## 3. Result-Checking PIN System and Usage Rules
-
-The result-checking PIN system allows parents or authorised users to access students' academic results through the School's website.
-
-The following rules apply:
-
-- Result-checking PINs are obtained through Gtech Global's authorised purchasing channels while the School's PIN service remains active with Gtech Global.
-- Each PIN permits a maximum of **four (4) successful result checks**.
-- A PIN may be used by up to four (4) children belonging to the same verified parent or family.
-- For example, a parent with four children in the School may use one PIN to check the results of all four children, provided the children are verified as belonging to the same family.
-- Once a PIN is successfully used for the first time, it becomes associated with that family and the applicable academic term. It cannot be transferred to another family or used for a different academic term.
-- Each successful result check consumes one of the four permitted uses.
-- Unsuccessful attempts do not consume a PIN usage.
-- The School is responsible for maintaining accurate student and parent records and verifying family relationships where required. The system will apply the available PIN restrictions and usage limits.
-
-The four-use allowance is a maximum limit and does not mean that a PIN must be used by four different children.
-
-## 4. PIN Pricing and Sales
-
-- Gtech Global will communicate the applicable purchase price for result-checking PINs supplied through its authorised purchasing channels.
-- The School may determine the amount at which it sells or makes PINs available to parents, subject to its own administrative and financial policies.
-- The School is responsible for communicating its PIN prices to parents and ensuring that parents understand the applicable usage rules.
-- PIN purchasing, payment processing, and distribution must follow the procedures provided through the authorised purchasing arrangement while the School remains on Gtech Global's PIN management service.
-- The PIN purchasing arrangement described in this section will permanently end upon completion of a full project handover under Section 7.
-
-## 5. Domain, Hosting, and Maintenance
-
-- The development fee includes domain registration and hosting for the first twelve (12) months, calculated from the applicable domain registration or hosting activation date.
-- After the initial twelve-month period, domain renewal, hosting renewal, and routine maintenance costs are intended to be supported through the agreed result-checking PIN revenue arrangement while the School continues to use Gtech Global's PIN management service.
-- The School acknowledges that this arrangement depends on the continued operation and revenue generated by the PIN service.
-- Where the School requests a full project handover under Section 7, the PIN revenue arrangement will end. The School will thereafter be responsible for its own domain renewal, hosting, maintenance, and other recurring service costs.
-- Additional services, upgrades, or third-party subscriptions not covered by the original engagement may attract separate charges.
-
-## 6. School Responsibilities
-
-The School agrees to:
-
-- Provide accurate school information, branding materials, contact details, and other required content.
-- Provide accurate student, parent, teacher, and administrative records required for system configuration.
-- Appoint authorised personnel to manage the platform.
-- Ensure that only authorised persons have access to administrative accounts.
-- Protect login credentials and promptly report suspected unauthorised access.
-- Ensure that information uploaded to the platform is accurate, lawful, and appropriate.
-- Make payments for approved additional services and applicable renewals when due.
-- Use the platform responsibly and in accordance with these terms.
-
-The School remains responsible for the accuracy of its records and the decisions made using information stored or processed through the system.
-
-## 7. Full Project Handover
-
-The School may request a full project handover if it wishes to take independent control of the website and management system, including the underlying project files and relevant technical resources.
-
-A full project handover attracts a separate fee of **NGN 2,000,000 (Two Million Naira Only).**
-
-Upon payment and completion of the handover process, Gtech Global will provide the agreed project materials, which may include:
-
-- The project's source code and relevant application files.
-- The School's applicable database and data export.
-- Relevant technical documentation.
-- Website design and project-specific assets.
-- Deployment and configuration information reasonably required to operate the handed-over system.
-
-The handover will be subject to a separate handover and intellectual property agreement specifying the exact materials, access credentials, responsibilities, and transfer arrangements.
-
-### Permanent Discontinuation of Gtech Global PIN Services
-
-- Upon completion of the full project handover, Gtech Global will permanently discontinue its management and administration of the School's result-checking PIN system.
-- The School's access to purchase result-checking PINs through Gtech Global's platform and authorised purchasing channels will be permanently deactivated. This is a permanent closure of the School's PIN purchasing arrangement with Gtech Global, not a temporary suspension.
-- After the handover, Gtech Global will no longer generate, supply, sell, manage, monitor, or provide operational support for the School's result-checking PINs.
-
-The School will assume full responsibility for its PIN management operations, including:
-
-- Generating or creating result-checking PINs.
-- Setting PIN prices and managing sales.
-- Distributing PINs to parents and authorised users.
-- Monitoring PIN usage and enforcing usage limits.
-- Managing parent and family verification.
-- Handling PIN-related enquiries and complaints.
-- Maintaining and supporting the PIN management functionality within its handed-over system.
-
-Following handover, the School becomes responsible for its own hosting, domain renewals, system maintenance, security, backups, updates, and technical administration.
-
-Any further technical assistance requested from Gtech Global after handover will be treated as a separate service and may attract additional charges.
-
-## 8. Data Privacy and Security
-
-- Gtech Global will take reasonable measures to protect the School's information and the personal data processed through the platform.
-- The School is responsible for ensuring that it has the necessary authority to collect and upload student, parent, teacher, and staff information to the system.
-- The School must ensure that access to personal and administrative information is restricted to authorised users.
-- Both parties are expected to handle personal information responsibly and comply with applicable data protection requirements.
-
-## 9. Service Availability and Support
-
-- Gtech Global will make reasonable efforts to keep the website and management system operational and provide support for issues relating to the services covered by these terms.
-- The School acknowledges that temporary interruptions may occur due to hosting issues, internet connectivity, third-party service failures, scheduled maintenance, security incidents, or other circumstances beyond Gtech Global's reasonable control.
-- Support does not automatically include new features, major redesigns, additional integrations, or changes outside the original project scope. Such requests may attract additional charges.
-
-## 10. Suspension and Termination
-
-Gtech Global reserves the right to suspend or restrict access to the platform where:
-
-- The School breaches these terms.
-- There is suspected misuse, unauthorised access, or activity that threatens the platform.
-- Required payments or renewals remain unpaid after applicable notices.
-- Continued operation would create a security, legal, or operational risk.
-
-Where reasonably possible, the School will be notified before suspension.
-
-Termination of the service does not automatically amount to a full project handover. The School must complete the separate handover process and pay the applicable handover fee if it wishes to obtain the project materials described in Section 7.
-
-## 11. General Terms
-
-- These terms represent the standard terms governing the School's use of the website and management system services provided by Gtech Global.
-- Any amendment to the original project scope, additional service, or special arrangement must be communicated and approved by the relevant parties.
-- If any provision of these terms is found to be unenforceable, the remaining provisions will continue to apply to the extent permitted by law.
-- Gtech Global may update its service procedures where necessary, provided that material changes affecting the School's existing obligations are communicated appropriately.
-
-By selecting the Agree option and submitting these terms, the representative confirms that they are authorised to accept these terms on behalf of the School.
-
-The electronically recorded acceptance will serve as the School's confirmation of acceptance of these Service Terms.
-
-Gtech Global
-School Website and Management System Services`;
 
 function progressFor(session: any): number {
   const docs: any[] = session?.onboarding || [];
@@ -215,7 +130,36 @@ function youtubeEmbedUrl(url: string): string {
   }
 }
 
-function Field({ label, value, onChange, placeholder, type = 'text', required = false, textarea = false, rows = 4 }: {
+function SelectField({ label, value, onChange, options, placeholder, disabled = false, error }: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  options: readonly string[];
+  placeholder?: string;
+  disabled?: boolean;
+  error?: string;
+}) {
+  const hasValue = options.includes(value);
+  return (
+    <label className="sm-field">
+      <span className="sm-field-label">{label}</span>
+      <select
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        disabled={disabled}
+        aria-invalid={error ? true : undefined}
+        className={`sm-input sm-select${error ? ' sm-input-invalid' : ''}`}
+      >
+        {placeholder ? <option value="">{placeholder}</option> : null}
+        {value && !hasValue ? <option value={value}>{value}</option> : null}
+        {options.map((option) => <option key={option} value={option}>{option}</option>)}
+      </select>
+      {error ? <span className="sm-field-error" role="alert">{error}</span> : null}
+    </label>
+  );
+}
+
+function Field({ label, value, onChange, placeholder, type = 'text', required = false, textarea = false, rows = 4, error }: {
   label: string;
   value: string;
   onChange: (value: string) => void;
@@ -224,6 +168,7 @@ function Field({ label, value, onChange, placeholder, type = 'text', required = 
   required?: boolean;
   textarea?: boolean;
   rows?: number;
+  error?: string;
 }) {
   return (
     <label className="sm-field">
@@ -234,7 +179,8 @@ function Field({ label, value, onChange, placeholder, type = 'text', required = 
           onChange={(event) => onChange(event.target.value)}
           placeholder={placeholder}
           rows={rows}
-          className="sm-input sm-textarea"
+          aria-invalid={error ? true : undefined}
+          className={`sm-input sm-textarea${error ? ' sm-input-invalid' : ''}`}
         />
       ) : (
         <input
@@ -243,19 +189,22 @@ function Field({ label, value, onChange, placeholder, type = 'text', required = 
           onChange={(event) => onChange(event.target.value)}
           placeholder={placeholder}
           required={required}
-          className="sm-input"
+          aria-invalid={error ? true : undefined}
+          className={`sm-input${error ? ' sm-input-invalid' : ''}`}
         />
       )}
+      {error ? <span className="sm-field-error" role="alert">{error}</span> : null}
     </label>
   );
 }
 
-function PasswordField({ label, value, onChange, placeholder, required = false }: {
+function PasswordField({ label, value, onChange, placeholder, required = false, error }: {
   label: string;
   value: string;
   onChange: (value: string) => void;
   placeholder?: string;
   required?: boolean;
+  error?: string;
 }) {
   const [visible, setVisible] = useState(false);
   return (
@@ -269,7 +218,8 @@ function PasswordField({ label, value, onChange, placeholder, required = false }
           placeholder={placeholder}
           required={required}
           autoComplete={label.toLowerCase().includes('confirm') ? 'new-password' : 'current-password'}
-          className="sm-input sm-password-input"
+          aria-invalid={error ? true : undefined}
+          className={`sm-input sm-password-input${error ? ' sm-input-invalid' : ''}`}
         />
         <button
           type="button"
@@ -280,25 +230,106 @@ function PasswordField({ label, value, onChange, placeholder, required = false }
           {visible ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
         </button>
       </span>
+      {error ? <span className="sm-field-error" role="alert">{error}</span> : null}
     </label>
   );
 }
 
-function BrandMark({ logo, small = false }: { logo?: string; small?: boolean }) {
-  if (logo) return <img src={logo} alt="School logo" className={small ? 'sm-logo sm-logo-small' : 'sm-logo'} />;
+function clearFieldError(
+  setErrors: (updater: (current: Record<string, string>) => Record<string, string>) => void,
+  field: string,
+) {
+  setErrors((current) => {
+    if (!current[field]) return current;
+    const next = { ...current };
+    delete next[field];
+    return next;
+  });
+}
+
+function LogoUploadField({ logos, busy, error, onFiles, onRemove, onRemoveAll }: {
+  logos: string[];
+  busy: boolean;
+  error?: string;
+  onFiles: (files: File[]) => void;
+  onRemove: (index: number) => void;
+  onRemoveAll: () => void;
+}) {
+  const [dragging, setDragging] = useState(false);
+  const atLimit = logos.length >= MAX_SCHOOL_LOGOS;
+  const takeFiles = (fileList?: FileList | null) => {
+    const files = Array.from(fileList || []);
+    if (files.length) onFiles(files);
+  };
   return (
-    <span className={small ? 'sm-logo sm-logo-small sm-logo-fallback' : 'sm-logo sm-logo-fallback'}>
-      <Building2 className={small ? 'h-4 w-4' : 'h-5 w-5'} />
-    </span>
+    <div className="sm-field sm-field-wide">
+      <span className="sm-field-label">School logos</span>
+      <div
+        className={`sm-logo-field${dragging ? ' sm-logo-field-dragging' : ''}${error ? ' sm-logo-field-invalid' : ''}${logos.length ? ' sm-logo-field-ready' : ''}`}
+        onDragEnter={(event) => { event.preventDefault(); setDragging(true); }}
+        onDragOver={(event) => { event.preventDefault(); }}
+        onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false); }}
+        onDrop={(event) => { event.preventDefault(); setDragging(false); takeFiles(event.dataTransfer.files); }}
+      >
+        <div className="sm-logo-preview">
+          {busy
+            ? <Loader2 className="h-6 w-6 animate-spin" />
+            : logos.length
+              ? <SchoolLogos logos={logos} size="md" alt="School logo" removable={!busy} onRemove={onRemove} />
+              : <UploadCloud className="h-6 w-6" />}
+        </div>
+        <div className="sm-logo-upload-copy">
+          <span className="sm-logo-upload-title">
+            {busy
+              ? 'Optimizing logos...'
+              : logos.length
+                ? `${logos.length} ${logos.length === 1 ? 'logo' : 'logos'} ready to use`
+                : 'Upload your school logos'}
+          </span>
+          <span className="sm-logo-upload-hint">
+            {busy
+              ? 'Resizing and compressing each image to keep it sharp under 100 KB.'
+              : logos.length
+                ? `${logos.length} of ${MAX_SCHOOL_LOGOS} logos added · each optimized under 100 KB`
+                : `PNG, JPG or WEBP. Add up to ${MAX_SCHOOL_LOGOS} logos; each is resized and compressed under 100 KB.`}
+          </span>
+          <div className="sm-logo-upload-actions">
+            <label className={`sm-logo-upload-btn${busy || atLimit ? ' sm-logo-upload-btn-busy' : ''}`}>
+              <input
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                multiple
+                disabled={busy || atLimit}
+                onChange={(event) => {
+                  takeFiles(event.target.files);
+                  event.target.value = '';
+                }}
+              />
+              {atLimit ? `Maximum ${MAX_SCHOOL_LOGOS} logos` : logos.length ? 'Add more logos' : 'Choose images'}
+            </label>
+            {logos.length && !busy ? (
+              <button type="button" onClick={onRemoveAll} className="sm-logo-remove-btn">
+                {logos.length > 1 ? 'Remove all' : 'Remove'}
+              </button>
+            ) : null}
+          </div>
+        </div>
+      </div>
+      {error ? <span className="sm-field-error" role="alert">{error}</span> : null}
+    </div>
   );
 }
 
-function AccountBar({ name, logo, onSignOut }: { name?: string; logo?: string; onSignOut?: () => void }) {
+function BrandMark({ logos, small = false }: { logos?: unknown; small?: boolean }) {
+  return <SchoolLogos logos={logos} size={small ? 'sm' : 'lg'} />;
+}
+
+function AccountBar({ name, logos, onSignOut }: { name?: string; logos?: unknown; onSignOut?: () => void }) {
   return (
     <header className="sm-app-header">
       <div className="sm-app-header-inner">
         <div className="sm-brand">
-          <BrandMark logo={logo} small />
+          <BrandMark logos={logos} small />
           <div>
             <p className="sm-brand-title">{name || 'Your school'}</p>
             <p className="sm-brand-subtitle">School Management</p>
@@ -315,22 +346,28 @@ export default function SchoolManagement({ initialMode }: { initialMode?: Mode }
   const [config, setConfig] = useState<PublicConfig | null>(null);
   const [mode, setMode] = useState<Mode>(initialMode || 'signup');
   const [launching, setLaunching] = useState<'onboard' | 'login' | null>(null);
-  const [form, setForm] = useState({ contactName: '', schoolName: '', email: '', password: '', confirmPassword: '', phone: '' });
-  const [logo, setLogo] = useState('');
-  const [logoName, setLogoName] = useState('');
+  const [form, setForm] = useState({ ...emptyAuthForm });
+  const [authErrors, setAuthErrors] = useState<Record<string, string>>({});
+  const [logos, setLogos] = useState<string[]>([]);
+  const [logoBusy, setLogoBusy] = useState(false);
   const [session, setSession] = useState<any>(null);
   const [welcome, setWelcome] = useState<'signup' | 'signin' | null>(null);
   const [step, setStep] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [profile, setProfile] = useState(emptyProfile);
+  const [profileErrors, setProfileErrors] = useState<Record<string, string>>({});
+  const [profileLogoBusy, setProfileLogoBusy] = useState(false);
   const [site, setSite] = useState(emptySite);
+  const [siteErrors, setSiteErrors] = useState<Record<string, string>>({});
+  const [agreementErrors, setAgreementErrors] = useState<Record<string, string>>({});
   const [agreement, setAgreement] = useState<any>(null);
   const [integration, setIntegration] = useState<any>(null);
   const [accept, setAccept] = useState({ legalName: '', position: '', confirmed: false });
   const [authChecking, setAuthChecking] = useState(Boolean(getClientToken()));
   const [showTerms, setShowTerms] = useState(false);
   const [termsRead, setTermsRead] = useState(false);
+  const [termsParties, setTermsParties] = useState({ schoolName: '', ownerName: '' });
   const termsBodyRef = useRef<HTMLDivElement | null>(null);
   const [classes, setClasses] = useState<any[]>([]);
   const [submissions, setSubmissions] = useState<any[]>([]);
@@ -338,6 +375,7 @@ export default function SchoolManagement({ initialMode }: { initialMode?: Mode }
   const [className, setClassName] = useState('');
   const [arm, setArm] = useState('');
   const [level, setLevel] = useState('');
+  const [classSchoolArmId, setClassSchoolArmId] = useState('');
   const [headTeacherName, setHeadTeacherName] = useState('');
   const [headTeacherEmail, setHeadTeacherEmail] = useState('');
   const [subjects, setSubjects] = useState('');
@@ -369,12 +407,20 @@ export default function SchoolManagement({ initialMode }: { initialMode?: Mode }
       setStep(next);
       const profileDoc = (data.onboarding || []).find((d: any) => d.section === 'school_profile');
       const siteDoc = (data.onboarding || []).find((d: any) => d.section === 'site_request');
+      const profileData = profileDoc?.data || {};
+      const profileLogos = normalizeSchoolLogos(profileData.logos, profileData.logo);
+      const clientLogos = normalizeSchoolLogos(data.client?.logos, data.client?.logo);
+      const profileArms = normalizeSchoolArms(Array.isArray(profileData.schoolArms) ? profileData.schoolArms : data.client?.schoolArms);
+      const storedSchoolPhone = parseStoredPhone(profileData.schoolPhone, profileData.schoolPhoneCountry || DEFAULT_PHONE_COUNTRY);
       setProfile((current) => ({
         ...current,
+        ...profileFieldsFromData(profileData),
         schoolName: data.client?.schoolName || current.schoolName,
         contactName: data.client?.contactName || current.contactName,
-        logo: data.client?.logo || current.logo,
-        ...(profileDoc?.data || {}),
+        schoolPhone: storedSchoolPhone.local,
+        schoolPhoneCountry: storedSchoolPhone.countryCode,
+        logos: profileLogos.length ? profileLogos : clientLogos.length ? clientLogos : current.logos,
+        schoolArms: profileArms,
       }));
       if (siteDoc?.data) setSite((current) => ({ ...current, ...siteDoc.data }));
       return data;
@@ -442,83 +488,294 @@ export default function SchoolManagement({ initialMode }: { initialMode?: Mode }
     }
   }, [step, integration]);
 
-  async function readLogoFile(file?: File) {
-    if (!file) return '';
-    if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) {
-      throw new Error('Choose a PNG, JPG or WEBP image for your school logo.');
-    }
-    if (file.size > 2 * 1024 * 1024) {
-      throw new Error('School logo must be 2MB or smaller.');
-    }
-    return fileToDataUrl(file);
+  function setAuthField(key: keyof typeof form, value: string) {
+    setForm((current) => ({ ...current, [key]: value }));
+    clearFieldError(setAuthErrors, key);
   }
 
-  async function handleLogo(file?: File) {
-    if (!file) return;
-    setError('');
-    try {
-      setLogo(await readLogoFile(file));
-      setLogoName(file.name);
-    } catch (err: any) {
-      setError(err.message || 'Could not read the selected logo.');
+  function signupTitle(): string {
+    return form.title === 'Other' ? form.customTitle : form.title;
+  }
+
+  function signupFullName(): string {
+    return composeTitledName(signupTitle(), form.contactName);
+  }
+
+  function setProfileField(key: keyof typeof profile, value: string) {
+    setProfile((current) => ({ ...current, [key]: value }));
+    clearFieldError(setProfileErrors, key);
+  }
+
+  function setAuthPhone(value: string, countryCode: string) {
+    setForm((current) => ({ ...current, phone: value, phoneCountry: countryCode }));
+    clearFieldError(setAuthErrors, 'phone');
+  }
+
+  function setProfilePhone(value: string, countryCode: string) {
+    setProfile((current) => ({ ...current, schoolPhone: value, schoolPhoneCountry: countryCode }));
+    clearFieldError(setProfileErrors, 'schoolPhone');
+  }
+
+  function setProfileCountry(value: string) {
+    const country = normalizeProfileCountry(value);
+    setProfile((current) => ({
+      ...current,
+      country,
+      state: country === current.country ? current.state : '',
+      lga: country === current.country ? current.lga : '',
+    }));
+    clearFieldError(setProfileErrors, 'country');
+    if (country !== profile.country) {
+      clearFieldError(setProfileErrors, 'state');
+      clearFieldError(setProfileErrors, 'lga');
     }
   }
 
-  async function handleProfileLogo(file?: File) {
-    if (!file) return;
-    setError('');
-    try {
-      const data = await readLogoFile(file);
-      setProfile((current) => ({ ...current, logo: data, schoolName: current.schoolName || file.name.replace(/\.[^.]+$/, '') }));
-    } catch (err: any) {
-      setError(err.message || 'Could not read the selected logo.');
+  function setProfileState(value: string) {
+    const state = normalizeNigerianState(value);
+    setProfile((current) => {
+      const lgas = getNigerianLGAs(state);
+      return {
+        ...current,
+        state,
+        lga: lgas.includes(current.lga) ? current.lga : '',
+      };
+    });
+    clearFieldError(setProfileErrors, 'state');
+    clearFieldError(setProfileErrors, 'lga');
+  }
+
+  function setSiteField(key: 'siteType' | 'brandColors' | 'deliveryWebhookUrl' | 'timeline' | 'notes', value: string) {
+    setSite((current) => ({ ...current, [key]: value }));
+    clearFieldError(setSiteErrors, key);
+  }
+
+  function setAcceptField(key: 'legalName' | 'position', value: string) {
+    setAccept((current) => ({ ...current, [key]: value }));
+    clearFieldError(setAgreementErrors, key);
+  }
+
+  function setAcceptConfirmed(confirmed: boolean) {
+    setAccept((current) => ({ ...current, confirmed }));
+    clearFieldError(setAgreementErrors, 'confirmed');
+  }
+
+  async function optimizeLogoBatch(files: File[]): Promise<string[]> {
+    const optimized = await Promise.all(files.map((file) => optimizeLogoImage(file)));
+    return optimized.map((item) => item.dataUrl);
+  }
+
+  async function handleLogos(files?: File[]) {
+    const batch = Array.from(files || []);
+    if (!batch.length || logoBusy) return;
+    clearFieldError(setAuthErrors, 'logo');
+    if (logos.length >= MAX_SCHOOL_LOGOS || logos.length + batch.length > MAX_SCHOOL_LOGOS) {
+      setAuthErrors((current) => ({ ...current, logo: `You can upload up to ${MAX_SCHOOL_LOGOS} school logos.` }));
+      return;
     }
+    setLogoBusy(true);
+    try {
+      const added = await optimizeLogoBatch(batch);
+      setLogos((current) => normalizeSchoolLogos(current, added));
+    } catch (err: any) {
+      setAuthErrors((current) => ({ ...current, logo: err?.message || 'Could not process the selected logo image.' }));
+    } finally {
+      setLogoBusy(false);
+    }
+  }
+
+  function removeLogo(index: number) {
+    setLogos((current) => current.filter((_, itemIndex) => itemIndex !== index));
+    clearFieldError(setAuthErrors, 'logo');
+  }
+
+  function removeAllLogos() {
+    setLogos([]);
+    clearFieldError(setAuthErrors, 'logo');
+  }
+
+  async function handleProfileLogos(files?: File[]) {
+    const batch = Array.from(files || []);
+    if (!batch.length || profileLogoBusy) return;
+    clearFieldError(setProfileErrors, 'logo');
+    if (profile.logos.length >= MAX_SCHOOL_LOGOS || profile.logos.length + batch.length > MAX_SCHOOL_LOGOS) {
+      setProfileErrors((current) => ({ ...current, logo: `You can upload up to ${MAX_SCHOOL_LOGOS} school logos.` }));
+      return;
+    }
+    setProfileLogoBusy(true);
+    try {
+      const added = await optimizeLogoBatch(batch);
+      setProfile((current) => ({ ...current, logos: normalizeSchoolLogos(current.logos, added) }));
+    } catch (err: any) {
+      setProfileErrors((current) => ({ ...current, logo: err?.message || 'Could not process the selected logo image.' }));
+    } finally {
+      setProfileLogoBusy(false);
+    }
+  }
+
+  function removeProfileLogo(index: number) {
+    setProfile((current) => {
+      const removed = current.logos[index];
+      const logos = current.logos.filter((_, itemIndex) => itemIndex !== index);
+      return {
+        ...current,
+        logos,
+        schoolArms: removed ? pruneArmLogos(current.schoolArms, [removed], logos) : current.schoolArms,
+      };
+    });
+    clearFieldError(setProfileErrors, 'logo');
+  }
+
+  function removeAllProfileLogos() {
+    setProfile((current) => ({
+      ...current,
+      logos: [],
+      schoolArms: pruneArmLogos(current.schoolArms, current.logos, []),
+    }));
+    clearFieldError(setProfileErrors, 'logo');
+  }
+
+  function setProfileArms(next: SchoolArm[]) {
+    setProfile((current) => ({ ...current, schoolArms: next }));
+    setProfileErrors((current) => {
+      const updated = { ...current };
+      delete updated.arms;
+      for (const key of Object.keys(updated)) {
+        if (key.startsWith('arm:')) delete updated[key];
+      }
+      return updated;
+    });
+  }
+
+  function applyAuthServerError(message: string, closeTermsModal = false) {
+    const trimmed = message.trim() || 'Unable to continue.';
+    let mapped: Record<string, string> = {};
+    if (/invalid email or password/i.test(trimmed)) mapped = { password: 'Incorrect email or password.' };
+    else if (/valid email|already exists/i.test(trimmed)) mapped = { email: trimmed };
+    else if (/password/i.test(trimmed)) mapped = { password: trimmed };
+    else if (/phone|whatsapp/i.test(trimmed)) mapped = { phone: trimmed };
+    else if (/logo|image/i.test(trimmed)) mapped = { logo: trimmed };
+    else if (/full name|administrator/i.test(trimmed)) mapped = { contactName: trimmed };
+    else if (/school name/i.test(trimmed)) mapped = { schoolName: trimmed };
+    if (Object.keys(mapped).length) {
+      setAuthErrors((current) => ({ ...current, ...mapped }));
+      if (closeTermsModal) {
+        setShowTerms(false);
+        setTermsRead(false);
+      }
+      return;
+    }
+    setError(trimmed);
+  }
+
+  function validateAuth(): Record<string, string> {
+    const next: Record<string, string> = {};
+    const email = form.email.trim();
+    if (!email) next.email = 'Enter your email address.';
+    else if (!/^\S+@\S+\.\S+$/.test(email)) next.email = 'Enter a valid email address.';
+    if (!form.password) next.password = 'Enter your password.';
+    else if (mode === 'signup' && form.password.length < 8) next.password = 'Password less than 8 characters minimum.';
+    else if (mode === 'signup' && !/\d/.test(form.password)) next.password = 'Password must have at least a number.';
+    if (mode === 'signup') {
+      if (!form.title.trim()) next.title = 'Select your title.';
+      else if (form.title === 'Other' && !form.customTitle.trim()) next.title = 'Enter your title.';
+      if (!form.contactName.trim()) next.contactName = "Enter the administrator's full name.";
+      if (!form.schoolName.trim()) next.schoolName = 'Enter the school name.';
+      const authPhone = normalizePhoneInput(form.phone, form.phoneCountry);
+      if (!form.phone.trim()) next.phone = 'Enter a phone number.';
+      else if (!authPhone.valid) next.phone = 'Enter a valid phone number. WhatsApp is preferred.';
+      if (!form.confirmPassword) next.confirmPassword = 'Confirm your password.';
+      else if (form.password !== form.confirmPassword) next.confirmPassword = 'Passwords do not match.';
+      if (logoBusy) next.logo = 'Wait for the logo to finish optimizing.';
+    }
+    return next;
+  }
+
+  function applySession(data: any, options: { welcome: 'signup' | 'signin'; contactName?: string; schoolName?: string; logos?: string[] }) {
+    setClientToken(data.token);
+    window.dispatchEvent(new Event('school-auth-changed'));
+    setSession(data);
+    setAgreement(data.agreement || null);
+    setWelcome(options.welcome);
+    navigate('/school-management');
+    const profileDoc = (data.onboarding || []).find((d: any) => d.section === 'school_profile');
+    const profileData = profileDoc?.data || {};
+    const profileLogos = normalizeSchoolLogos(profileData.logos, profileData.logo);
+    const clientLogos = normalizeSchoolLogos(data.client?.logos, data.client?.logo, options.logos);
+    const profileArms = normalizeSchoolArms(Array.isArray(profileData.schoolArms) ? profileData.schoolArms : data.client?.schoolArms);
+    const storedSchoolPhone = parseStoredPhone(profileData.schoolPhone, profileData.schoolPhoneCountry || DEFAULT_PHONE_COUNTRY);
+    setProfile((current) => ({
+      ...current,
+      ...profileFieldsFromData(profileData),
+      schoolName: data.client?.schoolName || options.schoolName || current.schoolName,
+      contactName: data.client?.contactName || options.contactName || current.contactName,
+      schoolPhone: storedSchoolPhone.local,
+      schoolPhoneCountry: storedSchoolPhone.countryCode,
+      logos: profileLogos.length ? profileLogos : clientLogos.length ? clientLogos : current.logos,
+      schoolArms: profileArms,
+    }));
+    setStep(progressFor(data));
+    setForm({ ...emptyAuthForm });
+    setAuthErrors({});
+    setTermsParties({ schoolName: '', ownerName: '' });
+    setLogos([]);
+    setLogoBusy(false);
+    setProfileErrors({});
+    setProfileLogoBusy(false);
+    setShowTerms(false);
+    setTermsRead(false);
   }
 
   async function submitAuth(event: React.FormEvent) {
     event.preventDefault();
     setError('');
+    const next = validateAuth();
+    setAuthErrors(next);
+    if (Object.keys(next).length) return;
     if (mode === 'signup') {
-      if (!form.phone.trim() || form.phone.replace(/\D/g, '').length < 7) {
-        setError('Enter a valid phone number. WhatsApp is preferred.');
-        return;
-      }
-      if (form.password !== form.confirmPassword) {
-        setError('Passwords do not match.');
-        return;
-      }
+      setTermsParties({ schoolName: form.schoolName.trim(), ownerName: signupFullName() });
+      setTermsRead(false);
+      setShowTerms(true);
+      return;
     }
     setBusy(true);
     try {
-      const data = mode === 'signup'
-        ? await schoolRegister({
-          contactName: form.contactName,
-          schoolName: form.schoolName,
-          email: form.email,
-          password: form.password,
-          phone: form.phone,
-          logo,
-        })
-        : await schoolLogin(form.email, form.password);
-      setClientToken(data.token);
-      window.dispatchEvent(new Event('school-auth-changed'));
-      setSession(data);
-      setWelcome(mode);
-      navigate('/school-management');
-      const profileDoc = (data.onboarding || []).find((d: any) => d.section === 'school_profile');
-      setProfile((current) => ({
-        ...current,
-        schoolName: data.client?.schoolName || form.schoolName,
-        contactName: data.client?.contactName || form.contactName,
-        logo: data.client?.logo || logo,
-        ...(profileDoc?.data || {}),
-      }));
-      setStep(progressFor(data));
-      setForm({ contactName: '', schoolName: '', email: '', password: '', confirmPassword: '', phone: '' });
-      setLogo('');
-      setLogoName('');
+      const data = await schoolLogin(form.email.trim(), form.password);
+      applySession(data, { welcome: 'signin' });
     } catch (err: any) {
-      setError(err.message || 'Unable to continue.');
+      applyAuthServerError(err.message || 'Unable to continue.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function completeSignup() {
+    if (!termsRead || busy) return;
+    setBusy(true);
+    setError('');
+    try {
+      const fullName = signupFullName();
+      const schoolName = form.schoolName.trim();
+      const selectedLogos = normalizeSchoolLogos(logos);
+      const signupPhone = normalizePhoneInput(form.phone, form.phoneCountry);
+      const data = await schoolRegister({
+        contactName: fullName,
+        schoolName,
+        email: form.email,
+        password: form.password,
+        phone: signupPhone.e164,
+        phoneCountry: signupPhone.countryCode,
+        logos: selectedLogos,
+        termsAccepted: true,
+      });
+      applySession(data, {
+        welcome: 'signup',
+        contactName: fullName,
+        schoolName,
+        logos: selectedLogos,
+      });
+    } catch (err: any) {
+      applyAuthServerError(err.message || 'Unable to continue.', true);
     } finally {
       setBusy(false);
     }
@@ -526,15 +783,52 @@ export default function SchoolManagement({ initialMode }: { initialMode?: Mode }
 
   async function saveProfile(event: React.FormEvent) {
     event.preventDefault();
+    const errors: Record<string, string> = {};
+    const schoolName = profile.schoolName.trim();
+    const contactName = profile.contactName.trim();
+    const profileLogos = normalizeSchoolLogos(profile.logos);
+    if (!schoolName) errors.schoolName = 'Enter the school name.';
+    if (!contactName) errors.contactName = "Enter the administrator's name.";
+    if (profile.schoolEmail.trim() && !/^\S+@\S+\.\S+$/.test(profile.schoolEmail.trim())) errors.schoolEmail = 'Enter a valid school email address.';
+    const schoolPhone = normalizePhoneInput(profile.schoolPhone, profile.schoolPhoneCountry);
+    if (profile.schoolPhone.trim() && !schoolPhone.valid) errors.schoolPhone = 'Enter a valid school phone number.';
+    if (profileLogoBusy) errors.logo = 'Wait for the logo to finish optimizing.';
+    const armValidation = validateSchoolArms(profile.schoolArms, schoolName, profileLogos);
+    if (armValidation.general) errors.arms = armValidation.general;
+    for (const [armId, message] of Object.entries(armValidation.byId)) errors[`arm:${armId}`] = message;
+    setProfileErrors(errors);
+    if (Object.keys(errors).length) return;
     setBusy(true);
     setError('');
     try {
-      await clientApi.saveOnboarding('school_profile', profile, true);
-      await clientApi.updateSchoolName(profile.schoolName);
+      const profileArms = normalizeSchoolArms(profile.schoolArms);
+      const country = normalizeProfileCountry(profile.country);
+      const state = isNigeria(country) ? normalizeNigerianState(profile.state) : profile.state.trim();
+      const lga = isNigeria(country) ? normalizeNigerianLga(profile.lga, state) : profile.lga.trim();
+      await clientApi.saveOnboarding('school_profile', {
+        ...profile,
+        country,
+        state,
+        lga,
+        schoolAddress: profile.schoolAddress.trim(),
+        schoolName,
+        contactName,
+        schoolPhone: schoolPhone.valid ? schoolPhone.e164 : '',
+        schoolPhoneCountry: schoolPhone.countryCode,
+        logos: profileLogos,
+        logo: profileLogos[0] || '',
+        schoolArms: profileArms,
+      }, true);
+      await clientApi.updateSchoolName(schoolName);
       const data = await refresh();
       setStep(Math.max(1, progressFor(data || session)));
     } catch (err: any) {
-      setError(err.message || 'Could not save school profile.');
+      const message = err.message || 'Could not save school profile.';
+      if (/arm|this school's uploaded logos/i.test(message)) {
+        setProfileErrors((current) => ({ ...current, arms: message }));
+      } else {
+        setError(message);
+      }
     } finally {
       setBusy(false);
     }
@@ -542,6 +836,18 @@ export default function SchoolManagement({ initialMode }: { initialMode?: Mode }
 
   async function saveSite(event: React.FormEvent) {
     event.preventDefault();
+    const errors: Record<string, string> = {};
+    const webhook = site.deliveryWebhookUrl.trim();
+    if (webhook) {
+      try {
+        const parsed = new URL(webhook);
+        if (!['http:', 'https:'].includes(parsed.protocol)) throw new Error('Unsupported protocol');
+      } catch {
+        errors.deliveryWebhookUrl = 'Enter a full URL starting with http:// or https://';
+      }
+    }
+    setSiteErrors(errors);
+    if (Object.keys(errors).length) return;
     setBusy(true);
     setError('');
     try {
@@ -570,10 +876,16 @@ export default function SchoolManagement({ initialMode }: { initialMode?: Mode }
 
   async function submitAgreement(event: React.FormEvent) {
     event.preventDefault();
+    const errors: Record<string, string> = {};
+    if (!accept.legalName.trim()) errors.legalName = 'Enter the legal name of the person accepting.';
+    if (!accept.position.trim()) errors.position = 'Enter your position in the school.';
+    if (!accept.confirmed) errors.confirmed = 'Confirm that you are authorized to accept this agreement.';
+    setAgreementErrors(errors);
+    if (Object.keys(errors).length) return;
     setBusy(true);
     setError('');
     try {
-      await acceptSchoolAgreement(accept);
+      await acceptSchoolAgreement({ ...accept, legalName: accept.legalName.trim(), position: accept.position.trim() });
       await loadWorkspace();
       const data = await refresh();
       setStep(progressFor(data || session));
@@ -599,6 +911,12 @@ export default function SchoolManagement({ initialMode }: { initialMode?: Mode }
     }
   }
 
+  function selectClassSchoolArm(id: string) {
+    setClassSchoolArmId(id);
+    const selectedArm = profile.schoolArms.find((item) => item.id === id);
+    if (selectedArm) setLevel(selectedArm.level);
+  }
+
   async function createClass(event: React.FormEvent) {
     event.preventDefault();
     if (!className.trim() || !arm.trim()) {
@@ -608,10 +926,12 @@ export default function SchoolManagement({ initialMode }: { initialMode?: Mode }
     setBusy(true);
     setError('');
     try {
+      const selectedSchoolArm = profile.schoolArms.find((item) => item.id === classSchoolArmId);
       await schoolsApi.createClass({
         name: className.trim(),
         arm: arm.trim(),
-        level: level.trim(),
+        level: level.trim() || selectedSchoolArm?.level || '',
+        schoolArmId: selectedSchoolArm?.id || undefined,
         headTeacherName: headTeacherName.trim(),
         headTeacherEmail: headTeacherEmail.trim(),
         subjects,
@@ -619,6 +939,7 @@ export default function SchoolManagement({ initialMode }: { initialMode?: Mode }
       setClassName('');
       setArm('');
       setLevel('');
+      setClassSchoolArmId('');
       setHeadTeacherName('');
       setHeadTeacherEmail('');
       setSubjects('');
@@ -669,12 +990,22 @@ export default function SchoolManagement({ initialMode }: { initialMode?: Mode }
     setWelcome(null);
     setStep(0);
     setError('');
+    setAuthErrors({});
+    setProfileErrors({});
+    setSiteErrors({});
+    setAgreementErrors({});
+    setLogos([]);
+    setProfile((current) => ({ ...current, logos: [], schoolArms: [] }));
+    setLogoBusy(false);
+    setProfileLogoBusy(false);
+    setShowTerms(false);
     setClasses([]);
     setSubmissions([]);
     setPayments([]);
     setClassName('');
     setArm('');
     setLevel('');
+    setClassSchoolArmId('');
     setHeadTeacherName('');
     setHeadTeacherEmail('');
     setSubjects('');
@@ -682,20 +1013,17 @@ export default function SchoolManagement({ initialMode }: { initialMode?: Mode }
 
   function openAuth(target: 'onboard' | 'login') {
     setError('');
-    if (target === 'onboard') {
-      setTermsRead(false);
-      setShowTerms(true);
-      return;
-    }
+    setAuthErrors({});
     setLaunching(target);
-    window.setTimeout(() => navigate(`/school-management/${target}`), 400);
+    window.setTimeout(() => navigate(`/school-management/${target}`), 300);
   }
 
-  function proceedFromTerms() {
-    if (!termsRead) return;
+  function closeTerms() {
+    if (busy) return;
     setShowTerms(false);
-    setLaunching('onboard');
-    window.setTimeout(() => navigate('/school-management/onboard'), 350);
+    setTermsRead(false);
+    setTermsParties({ schoolName: '', ownerName: '' });
+    setError('');
   }
 
   function onTermsScroll(event: React.UIEvent<HTMLDivElement>) {
@@ -710,9 +1038,19 @@ export default function SchoolManagement({ initialMode }: { initialMode?: Mode }
   }, [showTerms]);
 
   function getTermsText() {
-    const rawTos = (config?.terms || '').trim();
-    const isPlaceholderTos = !rawTos || rawTos.length < 120 || /managed by gtech global administrators/i.test(rawTos);
-    return isPlaceholderTos ? DEFAULT_BUILD_TERMS : rawTos;
+    return resolveServiceTerms(config?.terms || '');
+  }
+
+  function termsSchoolName() {
+    return termsParties.schoolName || form.schoolName.trim() || 'The School';
+  }
+
+  function termsOwnerName() {
+    return termsParties.ownerName || signupFullName() || 'School Administrator';
+  }
+
+  function getCustomizedTerms() {
+    return customizeServiceTerms(getTermsText(), termsSchoolName(), termsOwnerName());
   }
 
   function renderInlineTerms(text: string) {
@@ -748,6 +1086,21 @@ export default function SchoolManagement({ initialMode }: { initialMode?: Mode }
         blocks.push(<h3 key={`h-${idx}`} className="sm-terms-heading">{line.replace(/^##\s+/, '').replace(/\*\*/g, '')}</h3>);
         return;
       }
+      if (line === 'ACCEPTANCE AND ACKNOWLEDGEMENT') {
+        flushList(`l-${idx}`);
+        blocks.push(<h3 key={`h-${idx}`} className="sm-terms-heading">{line}</h3>);
+        return;
+      }
+      if (/^\d+\.\s+[A-Z0-9]/.test(line) && line === line.toUpperCase()) {
+        flushList(`l-${idx}`);
+        blocks.push(<h3 key={`h-${idx}`} className="sm-terms-heading">{line}</h3>);
+        return;
+      }
+      if (/^\d+\.\d+\s+/.test(line)) {
+        flushList(`l-${idx}`);
+        blocks.push(<h4 key={`h3-${idx}`} className="sm-terms-subheading">{line}</h4>);
+        return;
+      }
       if (line.startsWith('- ')) {
         if (!list || list.type !== 'ul') { flushList(`l-${idx}`); list = { type: 'ul', items: [] }; }
         list.items.push(line.slice(2).trim());
@@ -769,8 +1122,10 @@ export default function SchoolManagement({ initialMode }: { initialMode?: Mode }
   }
 
   function downloadTermsPdf() {
-    const termsText = getTermsText();
+    const termsText = getCustomizedTerms();
     const issuedAt = new Date().toLocaleString();
+    const adminName = termsOwnerName();
+    const schoolName = termsSchoolName();
     const escape = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
     const inline = (s: string) => escape(s).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
     const body = termsText.split(/\r?\n/).map((raw) => {
@@ -778,13 +1133,24 @@ export default function SchoolManagement({ initialMode }: { initialMode?: Mode }
       if (!line) return '<div class="sp"></div>';
       if (line.startsWith('## ')) return `<h2>${escape(line.replace(/^##\s+/, '').replace(/\*\*/g, ''))}</h2>`;
       if (line.startsWith('### ')) return `<h3>${escape(line.replace(/^###\s+/, '').replace(/\*\*/g, ''))}</h3>`;
+      if (line === 'ACCEPTANCE AND ACKNOWLEDGEMENT') return `<h2>${escape(line)}</h2>`;
+      if (/^\d+\.\s+[A-Z0-9]/.test(line) && line === line.toUpperCase()) return `<h2>${escape(line)}</h2>`;
+      if (/^\d+\.\d+\s+/.test(line)) return `<h3>${escape(line)}</h3>`;
       if (/^\d+\.\s/.test(line)) return `<p class="li bullet"><span>&bull;</span><span>${inline(line.replace(/^\d+\.\s+/, '').trim())}</span></p>`;
       if (line.startsWith('- ')) return `<p class="li bullet"><span>&bull;</span><span>${inline(line.slice(2))}</span></p>`;
       if (line === 'Gtech Global') return `<p class="sig-name">${escape(line)}</p>`;
       if (line === 'School Website and Management System Services') return `<p class="sig-sub">${escape(line)}</p>`;
       return `<p>${inline(line)}</p>`;
     }).join('');
+    const signatures = `<div class="signatories">
+      <div class="signatory"><div class="sig-script">${escape(adminName)}</div><div class="sig-line"></div><div class="sig-name2">${escape(adminName)}</div><div class="sig-meta">Owner / Administrator · ${escape(schoolName)}</div></div>
+      <div class="signatory"><div class="sig-script">Gtech Global</div><div class="sig-line"></div><div class="sig-name2">Gtech Global</div><div class="sig-meta">Gtech Global</div></div>
+    </div>
+    <p class="sig-date">Date signed: ${escape(issuedAt)}</p>`;
     const html = `<!doctype html><html><head><meta charset="utf-8"/><title>Gtech Global School Service Terms</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Great+Vibes&display=swap" rel="stylesheet">
 <style>
   @page{size:A4;margin:16mm 14mm;}
   body{font-family:Arial,Helvetica,sans-serif;color:#1f2f45;line-height:1.7;margin:0;font-size:11pt;}
@@ -796,14 +1162,23 @@ export default function SchoolManagement({ initialMode }: { initialMode?: Mode }
   p{margin:0 0 8px} .sp{height:6px}
   .li{margin:0 0 7px 20px} .bullet{display:flex;gap:8px;margin-left:14px}.bullet span:first-child{flex:0 0 auto;color:#2563eb}
   .sig-name{margin-top:18px;font-weight:700;color:#12213c}.sig-sub{color:#5c6f8f}
+  .signatories{display:flex;gap:36px;margin-top:26px;padding-top:16px;border-top:1px solid #dce6f7}
+  .signatory{flex:1}
+  .sig-script{font-family:'Great Vibes','Edwardian Script ITC','Palace Script MT','Brush Script MT',cursive;font-size:25pt;font-weight:400;color:#12213c;line-height:1.2;min-height:38px}
+  .sig-line{height:1px;background:#9fb3d1;margin:6px 0 5px}
+  .sig-name2{font-weight:700;color:#12213c;font-size:10.5pt}
+  .sig-meta{color:#5c6f8f;font-size:9pt}
+  .sig-date{margin-top:12px;color:#344766;font-size:9.5pt;font-weight:700}
   .foot{margin-top:18px;padding-top:10px;border-top:1px solid #dce6f7;color:#7b8aa3;font-size:9pt}
   strong{color:#12213c}
 </style></head><body>
   <div class="head"><h1>SCHOOL WEBSITE &amp; MANAGEMENT SYSTEM</h1><h1 class="accent">SERVICE TERMS</h1>
   <p class="meta">Gtech Global &nbsp;|&nbsp; gtechglobal.dev@gmail.com &nbsp;|&nbsp; +2347054867749</p>
+  <p class="issued">Prepared for: ${escape(schoolName)} &middot; Owner/Administrator: ${escape(adminName)}</p>
   <p class="issued">Date &amp; time: ${escape(issuedAt)}</p></div>
   <div class="rule"></div>
   ${body}
+  ${signatures}
   <div class="foot">Gtech Global - School Website and Management System Services</div>
 </body></html>`;
 
@@ -827,12 +1202,21 @@ export default function SchoolManagement({ initialMode }: { initialMode?: Mode }
       win.print();
       setTimeout(() => iframe.remove(), 1000);
     };
-    iframe.onload = triggerPrint;
+    const printWhenReady = () => {
+      const win = iframe.contentWindow;
+      if (!win || done) return;
+      const fonts = win.document.fonts;
+      if (fonts?.ready) fonts.ready.then(triggerPrint).catch(triggerPrint);
+      else triggerPrint();
+    };
+    iframe.onload = printWhenReady;
     doc.open();
     doc.write(html);
     doc.close();
-    setTimeout(() => { if (!done) triggerPrint(); }, 700);
+    setTimeout(() => { if (!done) printWhenReady(); }, 700);
   }
+
+  const schoolLogos = normalizeSchoolLogos(session?.client?.logos, session?.client?.logo);
 
   if (authChecking) {
     return (
@@ -856,38 +1240,83 @@ export default function SchoolManagement({ initialMode }: { initialMode?: Mode }
             <h2 className="sm-section-title">{mode === 'signup' ? 'Create your school account' : 'Sign in to your account'}</h2>
             <p className="sm-muted">
               {mode === 'signup'
-                ? 'Your logo and school name will be used on your customized agreement.'
+                ? 'Your title, name, logos and school name will be used on your customized agreement.'
                 : 'Welcome back. Sign in to continue your onboarding.'}
             </p>
           </div>
         </div>
 
-        <form onSubmit={submitAuth} className="sm-form-grid">
-          {mode === 'signup' && (
+        <form onSubmit={submitAuth} noValidate className="sm-form-grid">
+          {mode === 'signup' ? (
             <>
-              <Field label="Your full name" value={form.contactName} onChange={(v) => setForm({ ...form, contactName: v })} placeholder="Administrator name" required />
-              <Field label="School name" value={form.schoolName} onChange={(v) => setForm({ ...form, schoolName: v })} placeholder="Greatpath Academy" required />
-              <Field label="Phone number (WhatsApp preferred)" value={form.phone} onChange={(v) => setForm({ ...form, phone: v })} placeholder="+234 801 234 5678" required />
-              <div className="sm-field sm-field-wide">
-                <span className="sm-field-label">School logo *</span>
-                <label className="sm-logo-upload">
-                  <input type="file" accept="image/png,image/jpeg,image/webp" onChange={(event) => handleLogo(event.target.files?.[0])} />
-                  <BrandMark logo={logo} small />
-                  <span>
-                    <span className="sm-semibold">{logoName || 'Upload school logo'}</span>
-                    <span className="sm-small">PNG, JPG or WEBP · Max 2MB</span>
-                  </span>
-                  <UploadCloud className="h-4 w-4" />
-                </label>
+              <div className="sm-field-wide">
+                <div className={`sm-name-grid${form.title === 'Other' ? ' sm-name-grid-custom' : ''}`}>
+                  <label className="sm-field">
+                    <span className="sm-field-label">Title *</span>
+                    <select
+                      value={form.title}
+                      onChange={(event) => setAuthField('title', event.target.value)}
+                      className="sm-input sm-select"
+                      aria-label="Title"
+                    >
+                      {TITLE_OPTIONS.map((title) => <option key={title} value={title}>{title}</option>)}
+                      <option value="Other">Other</option>
+                    </select>
+                  </label>
+                  {form.title === 'Other' ? (
+                    <Field
+                      label="Your title"
+                      value={form.customTitle}
+                      onChange={(v) => setAuthField('customTitle', v)}
+                      placeholder="Enter title"
+                      required
+                      error={authErrors.title}
+                    />
+                  ) : null}
+                  <Field
+                    label="Your full name"
+                    value={form.contactName}
+                    onChange={(v) => setAuthField('contactName', v)}
+                    placeholder="Administrator name"
+                    required
+                    error={authErrors.contactName}
+                  />
+                </div>
+              </div>
+              <Field label="School name" value={form.schoolName} onChange={(v) => setAuthField('schoolName', v)} placeholder="Your school's name" required error={authErrors.schoolName} />
+              <PhoneField
+                label="Phone number (WhatsApp preferred)"
+                value={form.phone}
+                country={form.phoneCountry}
+                onChange={setAuthPhone}
+                required
+                error={authErrors.phone}
+              />
+              <div className="sm-field-wide">
+                <Field label="Email address" type="email" value={form.email} onChange={(v) => setAuthField('email', v)} placeholder="admin@school.edu.ng" required error={authErrors.email} />
               </div>
             </>
+          ) : (
+            <Field label="Email address" type="email" value={form.email} onChange={(v) => setAuthField('email', v)} placeholder="admin@school.edu.ng" required error={authErrors.email} />
           )}
-          <Field label="Email address" type="email" value={form.email} onChange={(v) => setForm({ ...form, email: v })} placeholder="admin@school.edu.ng" required />
-          <PasswordField label="Password" value={form.password} onChange={(v) => setForm({ ...form, password: v })} placeholder="At least 8 characters" required />
-          {mode === 'signup' && <PasswordField label="Confirm password" value={form.confirmPassword} onChange={(v) => setForm({ ...form, confirmPassword: v })} placeholder="Re-enter password" required />}
-          {error && <p className="sm-error sm-field-wide">{error}</p>}
+          {mode === 'signup' && (
+            <LogoUploadField logos={logos} busy={logoBusy} error={authErrors.logo} onFiles={handleLogos} onRemove={removeLogo} onRemoveAll={removeAllLogos} />
+          )}
+          <PasswordField
+            label="Password"
+            value={form.password}
+            onChange={(v) => {
+              setAuthField('password', v);
+              if (authErrors.confirmPassword) clearFieldError(setAuthErrors, 'confirmPassword');
+            }}
+            placeholder="8+ characters with a number"
+            required
+            error={authErrors.password}
+          />
+          {mode === 'signup' && <PasswordField label="Confirm password" value={form.confirmPassword} onChange={(v) => setAuthField('confirmPassword', v)} placeholder="Re-enter password" required error={authErrors.confirmPassword} />}
+          {error && <p className="sm-error sm-field-wide" role="alert">{error}</p>}
           <div className="sm-field-wide sm-form-actions">
-            <button type="submit" disabled={busy} className="sm-btn">
+            <button type="submit" disabled={busy || logoBusy} className="sm-btn">
               {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <ArrowRight className="h-4 w-4" />}
               {mode === 'signup' ? 'Create account and continue' : 'Sign in to dashboard'}
             </button>
@@ -895,6 +1324,64 @@ export default function SchoolManagement({ initialMode }: { initialMode?: Mode }
         </form>
       </section>
     );
+
+    const tos = getCustomizedTerms();
+    const termsSchool = termsSchoolName();
+    const termsOwner = termsOwnerName();
+    const signDate = new Date().toLocaleDateString();
+    const termsModal = showTerms ? (
+      <div className="sm-modal" role="dialog" aria-modal="true" aria-label="Terms of service">
+        <button type="button" className="sm-modal-backdrop" aria-label="Close" onClick={closeTerms} />
+        <div className="sm-modal-card">
+          <div className="sm-modal-head">
+            <div className="sm-modal-head-copy">
+              <span className="sm-eyebrow sm-eyebrow-blue">Before creating your account</span>
+              <h2 className="sm-modal-title">School Website &amp; Management System Service Terms</h2>
+              <p className="sm-modal-sub">
+                Read the terms prepared for {termsSchool}, then scroll to the end to review and sign your acceptance.
+              </p>
+            </div>
+            <button type="button" className="sm-modal-close" onClick={closeTerms} aria-label="Close" disabled={busy}><X className="h-4 w-4" /></button>
+          </div>
+          <div className="sm-terms-body" ref={termsBodyRef} onScroll={onTermsScroll}>
+            <div className="sm-terms-doc">
+              <p className="sm-terms-meta">Prepared for: {termsSchool} &middot; Owner/Administrator: {termsOwner}</p>
+              <p className="sm-terms-meta">Date &amp; time: {new Date().toLocaleString()}</p>
+              {renderTermsBlocks(tos)}
+              <div className="sm-signatories">
+                <div className="sm-signatory">
+                  <span className="sm-signatory-label">For and on behalf of {termsSchool}</span>
+                  <span className="sm-signatory-script">{termsOwner}</span>
+                  <span className="sm-signatory-line" />
+                  <span className="sm-signatory-name">{termsOwner}</span>
+                  <span className="sm-signatory-meta">Owner / Administrator &middot; {termsSchool}</span>
+                </div>
+                <div className="sm-signatory">
+                  <span className="sm-signatory-label">For Gtech Global</span>
+                  <span className="sm-signatory-script">Gtech Global</span>
+                  <span className="sm-signatory-line" />
+                  <span className="sm-signatory-name">Gtech Global</span>
+                  <span className="sm-signatory-meta">Gtech Global</span>
+                </div>
+              </div>
+              <p className="sm-signatory-date">Date signed: {signDate} &middot; Your electronic signature and this signed document will be recorded with your account.</p>
+            </div>
+          </div>
+          {error && <p className="sm-error sm-modal-error">{error}</p>}
+          <div className="sm-modal-actions">
+            <p className="sm-modal-status sm-small">{termsRead ? 'You have reached the end. Sign to create your account.' : 'Scroll through the terms and signatures to continue.'}</p>
+            <div className="sm-modal-btn-row">
+              <button type="button" className="sm-btn-outline sm-btn-sm sm-modal-btn" onClick={downloadTermsPdf}><Download className="h-4 w-4" /> Download PDF</button>
+              <button type="button" className="sm-btn-outline sm-btn-sm sm-modal-btn" onClick={closeTerms} disabled={busy}>Decline</button>
+              <button type="button" className="sm-btn sm-btn-sm sm-modal-btn" disabled={!termsRead || busy} onClick={completeSignup}>
+                {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <ArrowRight className="h-4 w-4" />}
+                {busy ? 'Creating account...' : 'Sign & create account'}
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    ) : null;
 
     if (initialMode) {
       return (
@@ -905,11 +1392,10 @@ export default function SchoolManagement({ initialMode }: { initialMode?: Mode }
             </button>
             {authCard}
           </main>
+          {termsModal}
         </div>
       );
     }
-
-    const tos = getTermsText();
 
     return (
       <div className="sm-root">
@@ -940,7 +1426,7 @@ export default function SchoolManagement({ initialMode }: { initialMode?: Mode }
 
           <section className="sm-card sm-video-card sm-reveal" data-sm-reveal style={{ ['--sm-delay' as any]: '120ms' }}>
             <p className="sm-video-instruction">
-              A quick overview of the school management system being built by Gtech Global. Watch before proceeding with onboarding.
+              {onboardingVideo?.description || 'A quick demo of our school management System'}
             </p>
 
             <div className={portraitUrl ? 'sm-video-grid' : ''}>
@@ -1013,36 +1499,7 @@ export default function SchoolManagement({ initialMode }: { initialMode?: Mode }
           </section>
         </main>
 
-        {showTerms && (
-          <div className="sm-modal" role="dialog" aria-modal="true" aria-label="Terms of service">
-            <button type="button" className="sm-modal-backdrop" aria-label="Close" onClick={() => setShowTerms(false)} />
-            <div className="sm-modal-card">
-              <div className="sm-modal-head">
-                <div className="sm-modal-head-copy">
-                  <span className="sm-eyebrow sm-eyebrow-blue">Before you continue</span>
-                  <h2 className="sm-modal-title">School Website &amp; Management System Service Terms</h2>
-                  <p className="sm-modal-sub">Read the terms below, then scroll to the end to enable <strong>Agree</strong>.</p>
-                </div>
-                <button type="button" className="sm-modal-close" onClick={() => setShowTerms(false)} aria-label="Close"><X className="h-4 w-4" /></button>
-              </div>
-              <div className="sm-terms-body" ref={termsBodyRef} onScroll={onTermsScroll}>
-                <div className="sm-terms-doc">
-                  <p className="sm-terms-meta">Date &amp; time: {new Date().toLocaleString()}</p>
-                  {renderTermsBlocks(tos)}
-                </div>
-              </div>
-              <div className="sm-modal-actions">
-                <div className="sm-modal-btn-row">
-                  <button type="button" className="sm-btn-outline sm-btn-sm sm-modal-btn" onClick={downloadTermsPdf}><Download className="h-4 w-4" /> Download PDF</button>
-                  <button type="button" className="sm-btn-outline sm-btn-sm sm-modal-btn" onClick={() => setShowTerms(false)}>Decline</button>
-                  <button type="button" className="sm-btn sm-btn-sm sm-modal-btn" disabled={!termsRead} onClick={proceedFromTerms}>
-                    <ArrowRight className="h-4 w-4" /> Agree
-                  </button>
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
+        {termsModal}
       </div>
     );
   }
@@ -1052,11 +1509,11 @@ export default function SchoolManagement({ initialMode }: { initialMode?: Mode }
     const schoolName = session.client?.schoolName || 'your school';
     return (
       <div className="sm-root">
-        <AccountBar name={session.client?.schoolName} logo={session.client?.logo} onSignOut={signOut} />
+        <AccountBar name={session.client?.schoolName} logos={schoolLogos} onSignOut={signOut} />
         <main className="sm-shell sm-dashboard sm-shell-with-header">
           <section className="sm-card sm-dashboard-hero">
             <div className="sm-dashboard-brand">
-              <BrandMark logo={session.client?.logo} />
+              <BrandMark logos={schoolLogos} />
               <div className="sm-welcome-copy">
                 <span className="sm-eyebrow sm-eyebrow-blue">Welcome</span>
                 <h1 className="sm-section-title sm-welcome-system-title">Gtech Global School Management Onboarding System</h1>
@@ -1065,7 +1522,9 @@ export default function SchoolManagement({ initialMode }: { initialMode?: Mode }
                   <p className="sm-welcome-meta-row"><span className="sm-welcome-meta-label">School</span><span className="sm-welcome-meta-value">{schoolName}</span></p>
                 </div>
                 <p className="sm-lead sm-welcome-note">
-                  We will guide you step by step. Please review the service terms when you continue.
+                  {session.agreement?.status === 'accepted'
+                    ? 'Your service terms are signed. We will guide you through the rest step by step.'
+                    : 'We will guide you step by step. Please review the service terms when you continue.'}
                 </p>
               </div>
             </div>
@@ -1078,9 +1537,9 @@ export default function SchoolManagement({ initialMode }: { initialMode?: Mode }
 
           <section className="sm-grid sm-grid-three">
             {[
-              { icon: Building2, title: 'School profile', text: 'Confirm your school name, logo, address, vision and mission.' },
+              { icon: Building2, title: 'School profile', text: 'Confirm your school name, logos, address, vision and mission.' },
               { icon: GraduationCap, title: 'Platform request', text: 'Tell us about pages, branding and delivery preferences.' },
-              { icon: FileText, title: 'TOS agreement', text: 'Review and accept your customized development agreement.' },
+              { icon: FileText, title: 'TOS agreement', text: session.agreement?.status === 'accepted' ? 'Reviewed and signed when you created your account.' : 'Review and accept your customized development agreement.' },
             ].map((item, index) => (
               <div key={item.title} className="sm-card-soft">
                 <span className="sm-step-number">{index + 1}</span>
@@ -1105,7 +1564,7 @@ export default function SchoolManagement({ initialMode }: { initialMode?: Mode }
 
   return (
     <div className="sm-root">
-      <AccountBar name={session.client?.schoolName} logo={session.client?.logo} onSignOut={signOut} />
+      <AccountBar name={session.client?.schoolName} logos={schoolLogos} onSignOut={signOut} />
       <main className="sm-shell sm-shell-with-header">
         <div className="sm-steps">
           {steps.map((label, index) => (
@@ -1119,7 +1578,7 @@ export default function SchoolManagement({ initialMode }: { initialMode?: Mode }
         {error && <p className="sm-error">{error}</p>}
 
         {step === 0 && (
-          <form onSubmit={saveProfile} className="sm-card sm-form-card">
+          <form onSubmit={saveProfile} noValidate className="sm-card sm-form-card">
             <div className="sm-section-heading">
               <div>
                 <span className="sm-eyebrow sm-eyebrow-blue">Step 1</span>
@@ -1129,34 +1588,49 @@ export default function SchoolManagement({ initialMode }: { initialMode?: Mode }
               <Building2 className="h-6 w-6" />
             </div>
             <div className="sm-form-grid">
-              <div className="sm-field sm-field-wide">
-                <span className="sm-field-label">School logo</span>
-                <label className="sm-logo-upload">
-                  <input type="file" accept="image/png,image/jpeg,image/webp" onChange={(event) => handleProfileLogo(event.target.files?.[0])} />
-                  <BrandMark logo={profile.logo || session.client?.logo} small />
-                  <span>
-                    <span className="sm-semibold">{profile.logo || session.client?.logo ? 'School logo selected' : 'Upload school logo'}</span>
-                    <span className="sm-small">PNG, JPG or WEBP · Max 2MB</span>
-                  </span>
-                  <UploadCloud className="h-4 w-4" />
-                </label>
-              </div>
-              <Field label="School name" value={profile.schoolName} onChange={(v) => setProfile({ ...profile, schoolName: v })} required />
-              <Field label="Administrator name" value={profile.contactName} onChange={(v) => setProfile({ ...profile, contactName: v })} required />
-              <Field label="School email" type="email" value={profile.schoolEmail} onChange={(v) => setProfile({ ...profile, schoolEmail: v })} />
-              <Field label="School phone" value={profile.schoolPhone} onChange={(v) => setProfile({ ...profile, schoolPhone: v })} />
-              <Field label="Address" value={profile.address} onChange={(v) => setProfile({ ...profile, address: v })} />
-              <Field label="State" value={profile.state} onChange={(v) => setProfile({ ...profile, state: v })} />
-              <Field label="LGA" value={profile.lga} onChange={(v) => setProfile({ ...profile, lga: v })} />
-              <Field label="Student count" value={profile.studentCount} onChange={(v) => setProfile({ ...profile, studentCount: v })} />
-              <Field label="Teacher count" value={profile.teacherCount} onChange={(v) => setProfile({ ...profile, teacherCount: v })} />
-              <Field label="Proprietor welcome remark" value={profile.proprietorRemark} onChange={(v) => setProfile({ ...profile, proprietorRemark: v })} placeholder="Optional welcome message for your school community" textarea rows={3} />
-              <Field label="School vision" value={profile.vision} onChange={(v) => setProfile({ ...profile, vision: v })} textarea rows={3} />
-              <Field label="School mission" value={profile.mission} onChange={(v) => setProfile({ ...profile, mission: v })} textarea rows={3} />
-              <Field label="Main challenge" value={profile.challenges} onChange={(v) => setProfile({ ...profile, challenges: v })} placeholder="What should the platform solve first?" textarea rows={3} />
+              <LogoUploadField
+                logos={profile.logos}
+                busy={profileLogoBusy}
+                error={profileErrors.logo}
+                onFiles={handleProfileLogos}
+                onRemove={removeProfileLogo}
+                onRemoveAll={removeAllProfileLogos}
+              />
+              <SchoolArmsEditor
+                arms={profile.schoolArms}
+                logos={profile.logos}
+                busy={busy || profileLogoBusy}
+                error={profileErrors.arms}
+                errors={Object.fromEntries(
+                  Object.entries(profileErrors)
+                    .filter(([key]) => key.startsWith('arm:'))
+                    .map(([key, value]) => [key.slice(4), value]),
+                )}
+                onChange={setProfileArms}
+              />
+              <Field label="School name" value={profile.schoolName} onChange={(v) => setProfileField('schoolName', v)} required error={profileErrors.schoolName} />
+              <Field label="Administrator name" value={profile.contactName} onChange={(v) => setProfileField('contactName', v)} required error={profileErrors.contactName} />
+              <Field label="School email" type="email" value={profile.schoolEmail} onChange={(v) => setProfileField('schoolEmail', v)} error={profileErrors.schoolEmail} />
+              <PhoneField label="School phone" value={profile.schoolPhone} country={profile.schoolPhoneCountry} onChange={setProfilePhone} error={profileErrors.schoolPhone} />
+              <SelectField label="Country of Residence" value={profile.country} onChange={setProfileCountry} options={COUNTRY_OPTIONS} error={profileErrors.country} />
+              {isNigeria(profile.country) ? (
+                <>
+                  <SelectField label="State" value={profile.state} onChange={setProfileState} options={NIGERIAN_STATES} placeholder="Select state" error={profileErrors.state} />
+                  <SelectField label="LGA" value={profile.lga} onChange={(v) => setProfileField('lga', v)} options={getNigerianLGAs(profile.state)} placeholder={profile.state ? 'Select LGA' : 'Select state first'} disabled={!profile.state} error={profileErrors.lga} />
+                </>
+              ) : (
+                <>
+                  <Field label="State / Province" value={profile.state} onChange={(v) => setProfileField('state', v)} error={profileErrors.state} />
+                  <Field label="LGA / Local Government" value={profile.lga} onChange={(v) => setProfileField('lga', v)} error={profileErrors.lga} />
+                </>
+              )}
+              <Field label="School Address" value={profile.schoolAddress} onChange={(v) => setProfileField('schoolAddress', v)} error={profileErrors.schoolAddress} />
+              <Field label="Proprietor welcome remark" value={profile.proprietorRemark} onChange={(v) => setProfileField('proprietorRemark', v)} placeholder="Optional welcome message for your school community" textarea rows={3} />
+              <Field label="School vision" value={profile.vision} onChange={(v) => setProfileField('vision', v)} textarea rows={3} />
+              <Field label="School mission" value={profile.mission} onChange={(v) => setProfileField('mission', v)} textarea rows={3} />
             </div>
             <div className="sm-form-actions sm-actions-end">
-              <button type="submit" disabled={busy} className="sm-btn">
+              <button type="submit" disabled={busy || profileLogoBusy} className="sm-btn">
                 {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <ChevronRight className="h-4 w-4" />} Save and continue
               </button>
             </div>
@@ -1164,7 +1638,7 @@ export default function SchoolManagement({ initialMode }: { initialMode?: Mode }
         )}
 
         {step === 1 && (
-          <form onSubmit={saveSite} className="sm-card sm-form-card">
+          <form onSubmit={saveSite} noValidate className="sm-card sm-form-card">
             <div className="sm-section-heading">
               <div>
                 <span className="sm-eyebrow sm-eyebrow-blue">Step 2</span>
@@ -1174,10 +1648,10 @@ export default function SchoolManagement({ initialMode }: { initialMode?: Mode }
               <GraduationCap className="h-6 w-6" />
             </div>
             <div className="sm-form-grid">
-              <Field label="Platform type" value={site.siteType} onChange={(v) => setSite({ ...site, siteType: v })} />
-              <Field label="Brand colors" value={site.brandColors} onChange={(v) => setSite({ ...site, brandColors: v })} placeholder="Green and gold" />
-              <Field label="Preferred timeline" value={site.timeline} onChange={(v) => setSite({ ...site, timeline: v })} placeholder="Before next term" />
-              <Field label="PIN delivery webhook" value={site.deliveryWebhookUrl} onChange={(v) => setSite({ ...site, deliveryWebhookUrl: v })} placeholder="https://school.example.com/api/result-pins/gtech-delivery" />
+              <Field label="Platform type" value={site.siteType} onChange={(v) => setSiteField('siteType', v)} />
+              <Field label="Brand colors" value={site.brandColors} onChange={(v) => setSiteField('brandColors', v)} placeholder="Green and gold" />
+              <Field label="Preferred timeline" value={site.timeline} onChange={(v) => setSiteField('timeline', v)} placeholder="Before next term" />
+              <Field label="PIN delivery webhook" value={site.deliveryWebhookUrl} onChange={(v) => setSiteField('deliveryWebhookUrl', v)} placeholder="https://school.example.com/api/result-pins/gtech-delivery" error={siteErrors.deliveryWebhookUrl} />
               <div className="sm-field sm-field-wide">
                 <span className="sm-field-label">Requested pages</span>
                 <div className="sm-chips">
@@ -1196,7 +1670,7 @@ export default function SchoolManagement({ initialMode }: { initialMode?: Mode }
                   })}
                 </div>
               </div>
-              <Field label="Additional notes" value={site.notes} onChange={(v) => setSite({ ...site, notes: v })} placeholder="Any modules, pages or changes you want..." textarea rows={4} />
+              <Field label="Additional notes" value={site.notes} onChange={(v) => setSiteField('notes', v)} placeholder="Any modules, pages or changes you want..." textarea rows={4} />
             </div>
             <div className="sm-form-actions sm-actions-between">
               <button type="button" onClick={() => setStep(0)} className="sm-btn-outline"><ChevronLeft className="h-4 w-4" /> Back</button>
@@ -1208,7 +1682,7 @@ export default function SchoolManagement({ initialMode }: { initialMode?: Mode }
         )}
 
         {step === 2 && (
-          <form onSubmit={submitAgreement} className="sm-card sm-form-card">
+          <form onSubmit={submitAgreement} noValidate className="sm-card sm-form-card">
             <div className="sm-section-heading">
               <div>
                 <span className="sm-eyebrow sm-eyebrow-blue">Step 3</span>
@@ -1220,7 +1694,7 @@ export default function SchoolManagement({ initialMode }: { initialMode?: Mode }
             <div className="sm-agreement">
               <div className="sm-agreement-sheet a4-sheet">
                 <div className="sm-agreement-brand">
-                  <BrandMark logo={profile.logo || session.client?.logo} small />
+                  <BrandMark logos={profile.logos.length ? profile.logos : schoolLogos} small />
                   <div>
                     <p className="sm-semibold">{profile.schoolName || session.client?.schoolName}</p>
                     <p className="sm-small">School-specific development agreement</p>
@@ -1238,13 +1712,14 @@ export default function SchoolManagement({ initialMode }: { initialMode?: Mode }
               </div>
             </div>
             <div className="sm-form-grid">
-              <Field label="Legal name" value={accept.legalName} onChange={(v) => setAccept({ ...accept, legalName: v })} required />
-              <Field label="Position" value={accept.position} onChange={(v) => setAccept({ ...accept, position: v })} required />
+              <Field label="Legal name" value={accept.legalName} onChange={(v) => setAcceptField('legalName', v)} required error={agreementErrors.legalName} />
+              <Field label="Position" value={accept.position} onChange={(v) => setAcceptField('position', v)} required error={agreementErrors.position} />
             </div>
             <label className="sm-checkbox">
-              <input type="checkbox" checked={accept.confirmed} onChange={(event) => setAccept({ ...accept, confirmed: event.target.checked })} />
+              <input type="checkbox" checked={accept.confirmed} onChange={(event) => setAcceptConfirmed(event.target.checked)} />
               I confirm that I am authorized to accept this agreement on behalf of the school.
             </label>
+            {agreementErrors.confirmed ? <p className="sm-field-error sm-checkbox-error" role="alert">{agreementErrors.confirmed}</p> : null}
             <div className="sm-form-actions sm-actions-between">
               <button type="button" onClick={deleteAccount} disabled={busy} className="sm-btn-ghost">Cancel and delete account</button>
               <button type="submit" disabled={busy} className="sm-btn">
@@ -1331,7 +1806,16 @@ export default function SchoolManagement({ initialMode }: { initialMode?: Mode }
               </div>
               <form onSubmit={createClass} className="sm-form-grid no-print">
                 <Field label="Class name" value={className} onChange={setClassName} placeholder="Primary 1" required />
-                <Field label="Arm" value={arm} onChange={setArm} placeholder="A" required />
+                <label className="sm-field">
+                  <span className="sm-field-label">School arm</span>
+                  <select className="sm-input sm-select" value={classSchoolArmId} onChange={(event) => selectClassSchoolArm(event.target.value)}>
+                    <option value="">Not arm-specific</option>
+                    {profile.schoolArms.map((item) => (
+                      <option key={item.id} value={item.id}>{item.name} - {item.level}</option>
+                    ))}
+                  </select>
+                </label>
+                <Field label="Section (arm)" value={arm} onChange={setArm} placeholder="A" required />
                 <Field label="Level" value={level} onChange={setLevel} placeholder="Primary" />
                 <Field label="Head teacher name" value={headTeacherName} onChange={setHeadTeacherName} placeholder="Teacher name" />
                 <Field label="Head teacher email" type="email" value={headTeacherEmail} onChange={setHeadTeacherEmail} placeholder="teacher@school.edu.ng" />
@@ -1345,8 +1829,14 @@ export default function SchoolManagement({ initialMode }: { initialMode?: Mode }
               <div className="sm-grid sm-grid-three" style={{ marginTop: 24 }}>
                 {classes.map((item) => (
                   <section key={item.id} className="sm-credential">
-                    <p className="sm-semibold">{item.name}{item.arm ? ` · ${item.arm}` : ''}</p>
-                    <p className="sm-small">Head teacher: {item.headTeacherName || 'Not assigned'}{item.headTeacherEmail ? ` · ${item.headTeacherEmail}` : ''}</p>
+                    <p className="sm-semibold">{item.name}{item.arm ? ` A� ${item.arm}` : ''}</p>
+                    {item.schoolArm ? (
+                      <div className="sm-arm-inline">
+                        <SchoolLogos logos={item.schoolArm.logos} size="sm" alt={`${item.schoolArm.name} logo`} />
+                        <span>{item.schoolArm.name} ({item.schoolArm.level})</span>
+                      </div>
+                    ) : null}
+                    <p className="sm-small">Head teacher: {item.headTeacherName || 'Not assigned'}{item.headTeacherEmail ? ` A� ${item.headTeacherEmail}` : ''}</p>
                     {item.level && <p className="sm-small">Level: {item.level}</p>}
                     {Array.isArray(item.subjects) && item.subjects.length > 0 && <p className="sm-small">Subjects: {item.subjects.join(', ')}</p>}
                     <p className="sm-code">{item.inviteUrl || 'Invite link pending'}</p>
@@ -1378,6 +1868,12 @@ export default function SchoolManagement({ initialMode }: { initialMode?: Mode }
                     <p className="sm-small">
                       Head teacher: {submission.headTeacher?.fullName || '—'}{submission.headTeacher?.email ? ` · ${submission.headTeacher.email}` : ''}
                     </p>
+                    {submission.schoolArm ? (
+                      <div className="sm-arm-badge">
+                        <SchoolLogos logos={submission.schoolArm.logos} size="sm" alt={`${submission.schoolArm.name} logo`} />
+                        <span>{submission.schoolArm.name} ({submission.schoolArm.level})</span>
+                      </div>
+                    ) : null}
                     <div style={{ overflowX: 'auto', marginTop: 12 }}>
                       <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.76rem' }}>
                         <thead>

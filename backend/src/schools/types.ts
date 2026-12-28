@@ -66,6 +66,14 @@ export interface FaqDoc {
   active: boolean;
 }
 
+export interface SchoolArm {
+  id: string;
+  level: string;
+  name: string;
+  logos: string[];
+  logo?: string;
+}
+
 export interface ClientDoc {
   id: string;
   applicationId: string;
@@ -75,6 +83,8 @@ export interface ClientDoc {
   email: string;
   phone?: string;
   logo?: string;
+  logos?: string[];
+  schoolArms?: SchoolArm[];
   passwordHash: string;
   projectId?: string;
   marketplaceIntegrationId?: string;
@@ -121,6 +131,15 @@ export interface ProposalDoc {
   updatedAt: string;
 }
 
+export interface AgreementSignature {
+  role: 'administrator' | 'gtech';
+  name: string;
+  title?: string;
+  organisation?: string;
+  signature: string;
+  signedAt?: string;
+}
+
 export interface AgreementDoc {
   id: string;
   reference: string;
@@ -150,6 +169,7 @@ export interface AgreementDoc {
   clientTokenHash: string;
   acceptance?: {
     legalName: string; position: string; confirmed: boolean; at: string; ip?: string; userAgent?: string;
+    schoolName?: string; termsVersion?: string; signatures?: AgreementSignature[];
   };
   createdBy: string;
   createdAt: string;
@@ -382,6 +402,7 @@ export interface ClassDoc {
   name: string;
   arm?: string;
   level?: string;
+  schoolArm?: SchoolArm;
   headTeacherName?: string;
   headTeacherEmail?: string;
   headTeacherPhone?: string;
@@ -401,6 +422,7 @@ export interface ParentSubmissionDoc {
   classId: string;
   className: string;
   arm?: string;
+  schoolArm?: SchoolArm;
   headTeacher: { fullName: string; email: string; phone?: string };
   students: Array<{ studentName: string; className: string; arm?: string; gender?: string; dateOfBirth?: string; parentName: string; relationship?: string; parentPhone: string; parentEmail?: string; address?: string; subjects?: string[] }>;
   status: 'submitted' | 'approved' | 'correction_requested';
@@ -444,6 +466,80 @@ export interface SettingsDoc {
 }
 
 export const DOCUMENT_CATEGORIES = ['proposal', 'agreement', 'receipt', 'onboarding', 'project', 'handover', 'other'] as const;
+
+export const MAX_SCHOOL_LOGOS = 6;
+export const MAX_SCHOOL_ARMS = 12;
+
+export function schoolLogosFrom(...sources: unknown[]): string[] {
+  const result: string[] = [];
+  for (const source of sources) {
+    const values = Array.isArray(source) ? source : typeof source === 'string' && source.trim() ? [source] : [];
+    for (const value of values) {
+      if (typeof value !== 'string') continue;
+      const clean = value.trim();
+      if (clean && !result.includes(clean)) result.push(clean);
+    }
+  }
+  return result;
+}
+
+export function normalizeSchoolLogos(...sources: unknown[]): string[] {
+  return schoolLogosFrom(...sources).slice(0, MAX_SCHOOL_LOGOS);
+}
+
+export function validateSchoolLogos(logos: string[]): string | null {
+  if (logos.length > MAX_SCHOOL_LOGOS) return `Upload up to ${MAX_SCHOOL_LOGOS} school logos.`;
+  for (const logo of logos) {
+    const match = /^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/=]+)$/.exec(logo);
+    if (!match) return 'Upload a PNG, JPG or WEBP school logo.';
+    if (Buffer.from(match[2] || '', 'base64').length > 100 * 1024) return 'School logo must be 100KB or smaller.';
+  }
+  return null;
+}
+
+export function schoolArmsFrom(source: unknown): SchoolArm[] {
+  const values = Array.isArray(source) ? source : [];
+  const seenIds = new Set<string>();
+  const arms: SchoolArm[] = [];
+  const makeArmId = () => `arm_${randomUUID()}`;
+  for (const raw of values) {
+    if (!raw || typeof raw !== 'object') continue;
+    const item = raw as Record<string, unknown>;
+    const level = String(item.level || '').replace(/\s+/g, ' ').trim();
+    const name = String(item.name || '').replace(/\s+/g, ' ').trim();
+    const logos = normalizeSchoolLogos(item.logos, item.logo);
+    if (!level && !name && !logos.length) continue;
+    let id = String(item.id || '').trim();
+    if (!/^[A-Za-z0-9_-]{1,80}$/.test(id) || seenIds.has(id)) id = makeArmId();
+    seenIds.add(id);
+    arms.push({ id, level, name, logos, logo: logos[0] || '' });
+  }
+  return arms;
+}
+
+export function normalizeSchoolArms(source: unknown): SchoolArm[] {
+  return schoolArmsFrom(source).slice(0, MAX_SCHOOL_ARMS);
+}
+
+export function validateSchoolArms(arms: SchoolArm[], schoolName: string, logoPool: string[]): string | null {
+  if (arms.length > MAX_SCHOOL_ARMS) return `Add up to ${MAX_SCHOOL_ARMS} school arms.`;
+  const seenNames = new Set<string>();
+  const normalizedSchoolName = String(schoolName || '').replace(/\s+/g, ' ').trim().toLowerCase();
+  const allowedLogos = new Set(logoPool);
+  for (const arm of arms) {
+    if (!arm.level.trim()) return 'Enter a level for every school arm.';
+    if (!arm.name.trim()) return 'Enter a name for every school arm.';
+    const nameKey = arm.name.trim().toLowerCase();
+    if (nameKey === normalizedSchoolName) return 'Use a name different from the school name for each school arm.';
+    if (seenNames.has(nameKey)) return 'Use a different name for each school arm.';
+    seenNames.add(nameKey);
+    if (!arm.logos.length) return `Select at least one logo for the ${arm.name} arm.`;
+    if (arm.logos.some((logo) => !allowedLogos.has(logo))) {
+      return `Choose logos for the ${arm.name} arm from this school's uploaded logos.`;
+    }
+  }
+  return null;
+}
 
 export function validateFileUpload(settings: SettingsDoc | null, mimeType: string, bytes: number): string | null {
   const maxBytes = Number(settings?.fileRestrictions?.maxBytes) || 5 * 1024 * 1024;

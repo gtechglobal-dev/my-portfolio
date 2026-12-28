@@ -4,9 +4,13 @@ import {
   findOne, insert, nextRef, getSettings, logActivity, notify,
 } from './store.js';
 import {
-  makeId, makeSecureToken, hashToken, CONSENT_VERSION,
+  makeId, makeSecureToken, hashToken, CONSENT_VERSION, normalizeSchoolLogos,
   type ApplicationDoc, type AgreementDoc, type ClientDoc, type ProjectDoc, type SettingsDoc,
 } from './types.js';
+import {
+  buildAgreementSignatures, customizeServiceTerms, resolveServiceTerms, SCHOOL_SERVICE_TERMS_VERSION,
+} from './serviceTerms.js';
+import { DEFAULT_PHONE_COUNTRY, normalizePhoneInput } from './phone.js';
 import {
   generateApiKey, hashApiKey, makeId as makeMarketplaceId,
   type SchoolIntegrationDoc,
@@ -21,10 +25,15 @@ export interface SchoolAccountInput {
   schoolName: string;
   password?: string;
   phone?: string;
+  phoneCountry?: string;
   logo?: string;
+  logos?: string[];
   authProvider?: 'password' | 'google';
   googleSub?: string;
   emailVerified?: boolean;
+  termsAccepted?: boolean;
+  ip?: string;
+  userAgent?: string;
 }
 
 export interface SchoolAccountResult {
@@ -124,7 +133,13 @@ export async function createSchoolAccount(input: SchoolAccountInput): Promise<Sc
   if (existing) throw new Error('EMAIL_IN_USE');
 
   const now = new Date().toISOString();
+  const termsAccepted = input.termsAccepted === true;
+  const logos = normalizeSchoolLogos(input.logos, input.logo);
+  const primaryLogo = logos[0] || '';
+  const normalizedPhone = input.phone ? normalizePhoneInput(input.phone, input.phoneCountry || DEFAULT_PHONE_COUNTRY) : null;
+  const phone = normalizedPhone?.valid ? normalizedPhone.e164 : (input.phone || '');
   const settings = await getSettings() as SettingsDoc;
+  const termsText = customizeServiceTerms(resolveServiceTerms(settings.terms), input.schoolName, input.contactName);
   const application: ApplicationDoc = {
     id: makeId(),
     reference: await nextRef('GTECH-APP', 'sc_applications'),
@@ -132,7 +147,7 @@ export async function createSchoolAccount(input: SchoolAccountInput): Promise<Sc
       fullName: input.contactName,
       position: 'School Administrator',
       email,
-      whatsapp: input.phone || '',
+      whatsapp: phone,
     },
     school: {
       name: input.schoolName,
@@ -140,7 +155,7 @@ export async function createSchoolAccount(input: SchoolAccountInput): Promise<Sc
       state: '',
       lga: '',
       email,
-      phone: input.phone || '',
+      phone,
       type: '',
     },
     profile: {
@@ -184,7 +199,7 @@ export async function createSchoolAccount(input: SchoolAccountInput): Promise<Sc
     packageName: 'School Website & Management System',
     cost: 0,
     totalPaid: 0,
-    stage: 'agreement',
+    stage: termsAccepted ? 'onboarding' : 'agreement',
     status: 'active',
     startDate: now,
     createdAt: now,
@@ -198,8 +213,9 @@ export async function createSchoolAccount(input: SchoolAccountInput): Promise<Sc
     schoolName: input.schoolName,
     contactName: input.contactName,
     email,
-    phone: input.phone,
-    logo: input.logo,
+    phone,
+    logo: primaryLogo,
+    logos,
     passwordHash: input.password ? bcrypt.hashSync(input.password, 10) : bcrypt.hashSync(makeSecureToken('oauth'), 10),
     projectId: project.id,
     marketplaceIntegrationId: integration.id,
@@ -247,10 +263,23 @@ export async function createSchoolAccount(input: SchoolAccountInput): Promise<Sc
     refundPolicy: 'Payments are non-refundable once implementation work has begun.',
     disputeResolution: 'Disputes will be resolved amicably before any formal action.',
     additionalTerms: '',
-    content: `SCHOOL: ${input.schoolName}\nADMINISTRATOR: ${input.contactName}\n\n${settings.agreementTemplate || settings.terms || 'By accepting this agreement, the school authorizes Gtech Global to build and deploy its customized school platform.'}`,
-    status: 'pending',
+    content: termsText,
+    status: termsAccepted ? 'accepted' : 'pending',
     clientToken: agreementToken,
     clientTokenHash: hashToken(agreementToken),
+    acceptance: termsAccepted
+      ? {
+          legalName: input.contactName,
+          position: 'School Administrator',
+          confirmed: true,
+          at: now,
+          ip: input.ip,
+          userAgent: input.userAgent,
+          schoolName: input.schoolName,
+          termsVersion: SCHOOL_SERVICE_TERMS_VERSION,
+          signatures: buildAgreementSignatures(input.contactName, input.schoolName, now),
+        }
+      : undefined,
     createdBy: 'self_service',
     createdAt: now,
     updatedAt: now,
@@ -265,7 +294,7 @@ export async function createSchoolAccount(input: SchoolAccountInput): Promise<Sc
     id: makeId(),
     projectId: project.id,
     section: 'school_profile',
-    data: { schoolName: input.schoolName, contactName: input.contactName, email, phone: input.phone || '', logo: input.logo || '' },
+    data: { schoolName: input.schoolName, contactName: input.contactName, email, phone: input.phone || '', logo: primaryLogo, logos, country: 'Nigeria' },
     status: 'draft',
     updatedAt: now,
   });

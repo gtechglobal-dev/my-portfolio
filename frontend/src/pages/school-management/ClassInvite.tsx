@@ -1,8 +1,11 @@
 import { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import {
-  AlertCircle, Building2, CheckCircle2, GraduationCap, Loader2, Plus, Trash2, UserRound,
+  AlertCircle, CheckCircle2, GraduationCap, Loader2, Plus, Trash2, UserRound,
 } from 'lucide-react';
+import PhoneField from '../../components/PhoneField';
+import SchoolLogos from '../../components/SchoolLogos';
+import { DEFAULT_PHONE_COUNTRY, normalizePhoneInput } from '../../lib/phone';
 import { schoolsApi } from '../../lib/schools';
 
 interface StudentForm {
@@ -14,6 +17,7 @@ interface StudentForm {
   parentName: string;
   relationship: string;
   parentPhone: string;
+  parentPhoneCountry: string;
   parentEmail: string;
   address: string;
 }
@@ -28,6 +32,7 @@ function newStudent(className = '', arm = ''): StudentForm {
     parentName: '',
     relationship: '',
     parentPhone: '',
+    parentPhoneCountry: DEFAULT_PHONE_COUNTRY,
     parentEmail: '',
     address: '',
   };
@@ -40,7 +45,7 @@ export default function ClassInvite() {
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
   const [submitted, setSubmitted] = useState(false);
-  const [headTeacher, setHeadTeacher] = useState({ fullName: '', email: '', phone: '' });
+  const [headTeacher, setHeadTeacher] = useState({ fullName: '', email: '', phone: '', phoneCountry: DEFAULT_PHONE_COUNTRY });
   const [students, setStudents] = useState<StudentForm[]>([newStudent()]);
 
   useEffect(() => {
@@ -87,19 +92,37 @@ export default function ClassInvite() {
       setError('Enter the head teacher full name and email.');
       return;
     }
+    const headPhone = normalizePhoneInput(headTeacher.phone, headTeacher.phoneCountry);
+    if (headTeacher.phone.trim() && !headPhone.valid) {
+      setError('Enter a valid head teacher phone number.');
+      return;
+    }
     const completeStudents = students.filter((student) =>
       student.studentName.trim() && student.parentName.trim() && student.parentPhone.trim());
     if (!completeStudents.length) {
       setError('Add at least one student with a student name, parent name and parent phone.');
       return;
     }
+    if (completeStudents.some((student) => !normalizePhoneInput(student.parentPhone, student.parentPhoneCountry).valid)) {
+      setError('Enter a valid parent phone number for each student.');
+      return;
+    }
+    const normalizedStudents = completeStudents.map((student) => {
+      const parentPhone = normalizePhoneInput(student.parentPhone, student.parentPhoneCountry);
+      return { ...student, parentPhone: parentPhone.e164, parentPhoneCountry: parentPhone.countryCode };
+    });
     setBusy(true);
     setError('');
     setNotice('');
     try {
       await schoolsApi.submitClassInvite(token, {
-        headTeacher: { fullName, email, phone: headTeacher.phone },
-        students: completeStudents,
+        headTeacher: {
+          fullName,
+          email,
+          phone: headTeacher.phone.trim() ? headPhone.e164 : undefined,
+          phoneCountry: headPhone.countryCode,
+        },
+        students: normalizedStudents,
       });
       setSubmitted(true);
       setNotice('Your class information has been submitted successfully.');
@@ -145,9 +168,10 @@ export default function ClassInvite() {
               <h1 className="sm-section-title">Class information form</h1>
               <p className="sm-muted">Please provide the head teacher and student details for this class.</p>
             </div>
-            {invite.schoolLogo
-              ? <img src={invite.schoolLogo} alt={`${invite.schoolName || 'School'} logo`} className="sm-logo" />
-              : <span className="sm-logo sm-logo-fallback"><Building2 className="h-5 w-5" /></span>}
+            <SchoolLogos
+              logos={invite.schoolArmLogos?.length ? invite.schoolArmLogos : (invite.schoolLogos || invite.schoolLogo)}
+              alt={`${invite.schoolArmName || invite.schoolName || 'School'} logo`}
+            />
           </div>
           <div className="sm-grid sm-grid-three">
             <div className="sm-card-soft">
@@ -156,8 +180,14 @@ export default function ClassInvite() {
             </div>
             <div className="sm-card-soft">
               <p className="sm-small">Class</p>
-              <p className="sm-card-title">{invite.className || '—'}</p>
-              <p className="sm-small">Arm: {invite.arm || '—'}</p>
+              <p className="sm-card-title">{invite.className || '-'}</p>
+              <p className="sm-small">Section (arm): {invite.arm || '-'}</p>
+              {invite.schoolArmName ? (
+                <div className="sm-arm-inline">
+                  <SchoolLogos logos={invite.schoolArmLogos} size="sm" alt={`${invite.schoolArmName} logo`} />
+                  <span>{invite.schoolArmName}{invite.schoolArmLevel ? ` (${invite.schoolArmLevel})` : ''}</span>
+                </div>
+              ) : null}
             </div>
             <div className="sm-card-soft">
               <p className="sm-small">Head teacher on record</p>
@@ -196,10 +226,13 @@ export default function ClassInvite() {
               <span className="sm-field-label">Head teacher email *</span>
               <input required type="email" className="sm-input" value={headTeacher.email} onChange={(event) => setHeadTeacher({ ...headTeacher, email: event.target.value })} placeholder="teacher@school.edu.ng" />
             </label>
-            <label className="sm-field sm-field-wide">
-              <span className="sm-field-label">Head teacher phone</span>
-              <input type="tel" className="sm-input" value={headTeacher.phone} onChange={(event) => setHeadTeacher({ ...headTeacher, phone: event.target.value })} placeholder="+234 801 234 5678" />
-            </label>
+            <PhoneField
+              className="sm-field-wide"
+              label="Head teacher phone"
+              value={headTeacher.phone}
+              country={headTeacher.phoneCountry}
+              onChange={(value, countryCode) => setHeadTeacher((current) => ({ ...current, phone: value, phoneCountry: countryCode }))}
+            />
 
             <div className="sm-field sm-field-wide">
               <span className="sm-field-label">Students</span>
@@ -219,8 +252,8 @@ export default function ClassInvite() {
                       <input className="sm-input" value={student.className} onChange={(event) => updateStudent(index, 'className', event.target.value)} placeholder="Class name" />
                     </label>
                     <label className="sm-field">
-                      <span className="sm-field-label">Arm</span>
-                      <input className="sm-input" value={student.arm} onChange={(event) => updateStudent(index, 'arm', event.target.value)} placeholder="Arm" />
+                      <span className="sm-field-label">Section (arm)</span>
+                      <input className="sm-input" value={student.arm} onChange={(event) => updateStudent(index, 'arm', event.target.value)} placeholder="A" />
                     </label>
                     <label className="sm-field">
                       <span className="sm-field-label">Gender</span>
@@ -242,10 +275,15 @@ export default function ClassInvite() {
                       <span className="sm-field-label">Relationship</span>
                       <input className="sm-input" value={student.relationship} onChange={(event) => updateStudent(index, 'relationship', event.target.value)} placeholder="Mother, father, guardian..." />
                     </label>
-                    <label className="sm-field">
-                      <span className="sm-field-label">Parent phone *</span>
-                      <input type="tel" className="sm-input" value={student.parentPhone} onChange={(event) => updateStudent(index, 'parentPhone', event.target.value)} placeholder="Parent phone number" />
-                    </label>
+                    <PhoneField
+                      label="Parent phone *"
+                      value={student.parentPhone}
+                      country={student.parentPhoneCountry}
+                      onChange={(value, countryCode) => {
+                        updateStudent(index, 'parentPhone', value);
+                        updateStudent(index, 'parentPhoneCountry', countryCode);
+                      }}
+                    />
                     <label className="sm-field">
                       <span className="sm-field-label">Parent email</span>
                       <input type="email" className="sm-input" value={student.parentEmail} onChange={(event) => updateStudent(index, 'parentEmail', event.target.value)} placeholder="parent@example.com" />

@@ -1,6 +1,7 @@
 import { Db, Collection } from 'mongodb';
 import { getDb, isDbConnected } from '../db.js';
 import * as T from './types.js';
+import { SCHOOL_SERVICE_TERMS, resolveServiceTerms } from './serviceTerms.js';
 
 const COLLECTIONS = [
   'sc_applications', 'sc_packages', 'sc_faqs', 'sc_clients', 'sc_proposals',
@@ -140,11 +141,11 @@ export async function getSettings(): Promise<T.SettingsDoc> {
     contact: { email: 'gtechglobal.dev@gmail.com', phone: '+2347054867749', whatsapp: '2347054867749' },
     brand: { name: 'Gtech Global', tagline: 'Your Ideas. Our Digital Solutions.' },
     privacyPolicy: 'Privacy policy content is managed by Gtech Global administrators.',
-    terms: 'Terms and conditions are managed by Gtech Global administrators.',
+    terms: SCHOOL_SERVICE_TERMS,
     agreementTemplate: '',
     onboardingVideo: {
       title: 'GTECH Global School Management demo',
-      description: 'A quick overview of the school management system being built by Gtech Global. Watch before proceeding with onboarding.',
+      description: 'A quick demo of our school management System',
       landscapeUrl: '',
       portraitUrl: '',
       posterUrl: '',
@@ -179,6 +180,7 @@ export async function getSettings(): Promise<T.SettingsDoc> {
   return {
     ...defaults,
     ...saved,
+    terms: resolveServiceTerms(saved.terms),
     contact: { ...defaults.contact, ...(saved.contact || {}) },
     brand: { ...defaults.brand, ...(saved.brand || {}) },
     onboardingVideo: { ...defaults.onboardingVideo, ...(saved.onboardingVideo || {}) },

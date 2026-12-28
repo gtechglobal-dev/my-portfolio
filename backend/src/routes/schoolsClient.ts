@@ -6,10 +6,14 @@ import {
   makeId, makeSecureToken, hashToken, type ClientDoc, type ProjectDoc, type MilestoneDoc,
   type PaymentDoc, type OnboardingDoc, type NotificationDoc, type IssueDoc, type MessageDoc,
   type DocumentDoc, type FileDoc, type StudentImportDoc, type HandoverDoc, type TrainingDoc, type AgreementDoc,
-  type ClassDoc, type ParentSubmissionDoc, stageIndex, projectPaymentAmount,
+  type ClassDoc, type ParentSubmissionDoc, type SchoolArm, stageIndex, projectPaymentAmount,
   DOCUMENT_CATEGORIES, validateFileUpload, safeFileName, parseCsv,
+  schoolLogosFrom, normalizeSchoolLogos, validateSchoolLogos,
+  schoolArmsFrom, normalizeSchoolArms, validateSchoolArms,
 } from '../schools/types.js';
 import { clientAuth, assertProjectAccess, type AuthRequest } from '../schools/auth.js';
+import { buildAgreementSignatures, SCHOOL_SERVICE_TERMS_VERSION } from '../schools/serviceTerms.js';
+import { DEFAULT_PHONE_COUNTRY, findPhoneCountry, normalizePhoneInput } from '../schools/phone.js';
 import PDFDocument from 'pdfkit';
 import { sendTelegramVoice, telegramBotUrl, telegramConfigured } from '../services/telegram.js';
 import { getSchoolIntegration, putLaunchToken, putSchoolIntegration } from '../marketplace/store.js';
@@ -55,7 +59,13 @@ router.get('/overview', async (req: AuthRequest, res: Response) => {
   const trainings = project ? await findAll<TrainingDoc>('sc_trainings', { projectId: project.id }) : [];
   const handover = project ? await findOne<HandoverDoc>('sc_handovers', { projectId: project.id }) : null;
   res.json({
-    client: { id: client.id, reference: client.reference, schoolName: client.schoolName, contactName: client.contactName, email: client.email },
+    client: {
+      id: client.id, reference: client.reference, schoolName: client.schoolName,
+      contactName: client.contactName, email: client.email,
+      logo: normalizeSchoolLogos(client.logos, client.logo)[0] || '',
+      logos: normalizeSchoolLogos(client.logos, client.logo),
+      schoolArms: normalizeSchoolArms(client.schoolArms),
+    },
     project: project ? { ...project, progress: progressFor(project.id, milestones) } : null,
     milestones,
     payments,
@@ -116,11 +126,59 @@ router.post('/onboarding/:section', async (req: AuthRequest, res: Response) => {
     return res.status(400).json({ error: 'Invalid onboarding section' });
   }
   const existing = await findOne<OnboardingDoc>('sc_onboarding', { projectId: ctx.project.id, section });
+  let data = req.body.data || {};
+  if (section === 'school_profile') {
+    if (!String(data.country || '').trim()) data = { ...data, country: 'Nigeria' };
+    const hasLogoFields = Object.prototype.hasOwnProperty.call(data, 'logos') || Object.prototype.hasOwnProperty.call(data, 'logo');
+    let profileLogos: string[] = [];
+    if (hasLogoFields) {
+      const rawLogos = schoolLogosFrom(data.logos, data.logo);
+      const logoError = validateSchoolLogos(rawLogos);
+      if (logoError) return res.status(400).json({ error: logoError });
+      profileLogos = rawLogos;
+      data = { ...data, logos: profileLogos, logo: profileLogos[0] || '' };
+    } else {
+      profileLogos = normalizeSchoolLogos(ctx.client.logos, ctx.client.logo);
+      if (profileLogos.length) data = { ...data, logos: profileLogos, logo: profileLogos[0] || '' };
+    }
+    if (Object.prototype.hasOwnProperty.call(data, 'schoolPhone')) {
+      const rawSchoolPhone = String(data.schoolPhone || '').trim();
+      const phoneCountry = String(data.schoolPhoneCountry || DEFAULT_PHONE_COUNTRY).trim();
+      if (rawSchoolPhone) {
+        const normalizedSchoolPhone = normalizePhoneInput(rawSchoolPhone, phoneCountry);
+        if (!normalizedSchoolPhone.valid) return res.status(400).json({ error: 'Enter a valid school phone number.' });
+        data = { ...data, schoolPhone: normalizedSchoolPhone.e164, schoolPhoneCountry: normalizedSchoolPhone.countryCode };
+      } else {
+        data = { ...data, schoolPhone: '', schoolPhoneCountry: findPhoneCountry(phoneCountry).code };
+      }
+    }
+    const hasArmField = Object.prototype.hasOwnProperty.call(data, 'schoolArms');
+    let armsToSync: SchoolArm[] | undefined;
+    if (hasArmField) {
+      const rawArms = schoolArmsFrom(data.schoolArms);
+      const armError = validateSchoolArms(rawArms, String(data.schoolName ?? ctx.client.schoolName ?? '').trim(), profileLogos);
+      if (armError) return res.status(400).json({ error: armError });
+      armsToSync = rawArms;
+      data = { ...data, schoolArms: rawArms };
+    } else {
+      const existingArms = normalizeSchoolArms(ctx.client.schoolArms);
+      if (existingArms.length) data = { ...data, schoolArms: existingArms };
+    }
+    if (hasLogoFields || armsToSync) {
+      const clientPatch: Partial<ClientDoc> = { updatedAt: new Date().toISOString() };
+      if (hasLogoFields) {
+        clientPatch.logo = profileLogos[0] || '';
+        clientPatch.logos = profileLogos;
+      }
+      if (armsToSync) clientPatch.schoolArms = armsToSync;
+      await update<ClientDoc>('sc_clients', 'id', ctx.client.id, clientPatch);
+    }
+  }
   const doc: OnboardingDoc = {
     id: existing?.id || makeId(),
     projectId: ctx.project.id,
     section: section as OnboardingDoc['section'],
-    data: req.body.data || {},
+    data,
     status: req.body.submit === true ? 'submitted' : 'draft',
     notes: existing?.notes,
     submittedAt: req.body.submit === true ? new Date().toISOString() : existing?.submittedAt,
@@ -163,13 +221,18 @@ router.post('/agreement/current/accept', async (req: AuthRequest, res: Response)
   if (req.body.confirmed !== true || !req.body.legalName || !req.body.position) {
     return res.status(400).json({ error: 'Legal name, position and confirmation are required.' });
   }
+  const now = new Date().toISOString();
+  const legalName = String(req.body.legalName);
   const updated = await update<AgreementDoc>('sc_agreements', 'id', agreement.id, {
     status: 'accepted',
     acceptance: {
-      legalName: String(req.body.legalName), position: String(req.body.position), confirmed: true,
-      at: new Date().toISOString(), ip: req.ip, userAgent: req.headers['user-agent'],
+      legalName, position: String(req.body.position), confirmed: true,
+      at: now, ip: req.ip, userAgent: req.headers['user-agent'],
+      schoolName: ctx.client.schoolName,
+      termsVersion: SCHOOL_SERVICE_TERMS_VERSION,
+      signatures: buildAgreementSignatures(legalName, ctx.client.schoolName, now),
     },
-    updatedAt: new Date().toISOString(),
+    updatedAt: now,
   });
   if (ctx.project && stageIndex(ctx.project.stage) < stageIndex('onboarding')) {
     await update<ProjectDoc>('sc_projects', 'id', ctx.project.id, { stage: 'onboarding', updatedAt: new Date().toISOString() });
@@ -421,20 +484,33 @@ router.get('/classes', async (req: AuthRequest, res: Response) => {
   res.json({ classes: await findAll<ClassDoc>('sc_classes', { projectId: project.id }) });
 });
 
+function resolveSchoolArm(client: ClientDoc, rawArmId: unknown): { arm?: SchoolArm; error?: string } {
+  const schoolArmId = String(rawArmId || '').trim();
+  if (!schoolArmId) return {};
+  const arm = normalizeSchoolArms(client.schoolArms).find((item) => item.id === schoolArmId);
+  if (!arm) return { error: 'Select a valid school arm for this class.' };
+  return { arm: { ...arm, logos: [...arm.logos], logo: arm.logos[0] || '' } };
+}
+
 router.post('/classes', async (req: AuthRequest, res: Response) => {
   const ctx = await context(req);
   if (!ctx?.project) return res.status(404).json({ error: 'No active project' });
   const name = String(req.body.name || '').trim();
   const arm = String(req.body.arm || '').trim();
   if (!name || !arm) return res.status(400).json({ error: 'Class name and arm are required.' });
+  const resolvedArm = resolveSchoolArm(ctx.client, req.body.schoolArmId);
+  if (resolvedArm.error) return res.status(400).json({ error: resolvedArm.error });
+  const schoolArm = resolvedArm.arm;
   const token = makeSecureToken('cls');
   const inviteUrl = `${schoolPublicUrl()}/school-management/class-invite/${token}`;
   const now = new Date().toISOString();
+  const rawLevel = req.body.level !== undefined ? String(req.body.level || '').trim() : '';
   const doc: ClassDoc = {
     id: makeId(), projectId: ctx.project.id,
     schoolName: ctx.project.schoolName || ctx.client.schoolName,
     name, arm,
-    level: req.body.level !== undefined ? String(req.body.level || '') : undefined,
+    level: rawLevel || schoolArm?.level || undefined,
+    schoolArm,
     headTeacherName: req.body.headTeacherName !== undefined ? String(req.body.headTeacherName || '') : undefined,
     headTeacherEmail: req.body.headTeacherEmail !== undefined ? String(req.body.headTeacherEmail || '') : undefined,
     headTeacherPhone: req.body.headTeacherPhone !== undefined ? String(req.body.headTeacherPhone || '') : undefined,
@@ -445,7 +521,7 @@ router.post('/classes', async (req: AuthRequest, res: Response) => {
   (doc as any).expiresAt = new Date(Date.now() + 30 * 86400000).toISOString();
   (doc as any).clientId = ctx.client.id;
   await insert('sc_classes', doc);
-  await logActivity({ clientId: ctx.client.id, projectId: ctx.project.id, actor: ctx.client.email, action: 'class.created', detail: `${name} ${arm}` });
+  await logActivity({ clientId: ctx.client.id, projectId: ctx.project.id, actor: ctx.client.email, action: 'class.created', detail: `${name} ${arm}${schoolArm ? ` (${schoolArm.name})` : ''}` });
   res.status(201).json({ classDoc: doc, inviteUrl, token });
 });
 
@@ -457,6 +533,12 @@ router.patch('/classes/:id', async (req: AuthRequest, res: Response) => {
   const patch: Partial<ClassDoc> = { updatedAt: new Date().toISOString() };
   for (const key of ['name', 'arm', 'level', 'headTeacherName', 'headTeacherEmail', 'headTeacherPhone']) {
     if (req.body[key] !== undefined) (patch as any)[key] = String(req.body[key] || '');
+  }
+  if (req.body.schoolArmId !== undefined) {
+    const resolvedArm = resolveSchoolArm(ctx.client, req.body.schoolArmId);
+    if (resolvedArm.error) return res.status(400).json({ error: resolvedArm.error });
+    (patch as any).schoolArm = resolvedArm.arm || null;
+    if (resolvedArm.arm && req.body.level === undefined) patch.level = resolvedArm.arm.level;
   }
   if (req.body.subjects !== undefined) patch.subjects = asStringList(req.body.subjects);
   if (req.body.status === 'active' || req.body.status === 'closed') patch.status = req.body.status;

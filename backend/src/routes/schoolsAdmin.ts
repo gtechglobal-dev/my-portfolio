@@ -10,7 +10,7 @@ import {
   type InvitationDoc, type SettingsDoc, type IssueDoc, type TrainingDoc, type HandoverDoc,
   type DocumentDoc, type FileDoc, type MessageDoc, type ClassDoc, type ParentSubmissionDoc,
   type PaymentDoc, APPLICATION_STATUSES, PROJECT_STAGES,
-  DOCUMENT_CATEGORIES, validateFileUpload, safeFileName,
+  DOCUMENT_CATEGORIES, validateFileUpload, safeFileName, normalizeSchoolLogos, normalizeSchoolArms,
 } from '../schools/types.js';
 import { adminAuth, adminRoles, type AuthRequest } from '../schools/auth.js';
 import { sendTelegramText } from '../services/telegram.js';
@@ -133,8 +133,10 @@ router.get('/clients', async (_req: Request, res: Response) => {
   res.json({ clients: clients.map((c) => {
     const p = projects.find((x) => x.clientId === c.id);
     const integration = integrations.find((i) => i.id === c.marketplaceIntegrationId);
+    const logos = normalizeSchoolLogos(c.logos, c.logo);
     return {
-      ...c, passwordHash: undefined, project: p ? { reference: p.reference, stage: p.stage, status: p.status } : null,
+      ...c, passwordHash: undefined, logo: logos[0] || '', logos, schoolArms: normalizeSchoolArms(c.schoolArms),
+      project: p ? { reference: p.reference, stage: p.stage, status: p.status } : null,
       marketplace: integration ? { active: integration.active, lastConnectedAt: integration.lastConnectedAt } : null,
     };
   }) });
@@ -157,8 +159,9 @@ router.get('/schools', async (_req: Request, res: Response) => {
     const clientAgreements = await findAll<AgreementDoc>('sc_agreements', { clientId: client.id });
     const projectAgreements = projectId ? await findAll<AgreementDoc>('sc_agreements', { projectId }) : [];
     const agreements = [...clientAgreements, ...projectAgreements].filter((a, i, all) => all.findIndex((x) => x.id === a.id) === i);
+    const logos = normalizeSchoolLogos(client.logos, client.logo);
     return {
-      client: { ...client, passwordHash: undefined, schoolName: client.schoolName, logo: client.logo },
+      client: { ...client, passwordHash: undefined, schoolName: client.schoolName, logo: logos[0] || '', logos, schoolArms: normalizeSchoolArms(client.schoolArms) },
       project: project || undefined,
       agreements,
       onboarding,
@@ -167,7 +170,8 @@ router.get('/schools', async (_req: Request, res: Response) => {
       payments,
       messages,
       schoolName: client.schoolName,
-      schoolLogo: client.logo,
+      schoolLogo: logos[0] || '',
+      schoolLogos: logos,
     };
   }));
   res.json({ groups });
